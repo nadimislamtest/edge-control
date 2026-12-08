@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
             var theme by remember { mutableStateOf(prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass") }
             var edge by remember { mutableFloatStateOf(prefs.getInt("edge", 22).toFloat()) }
             var opacity by remember { mutableFloatStateOf(prefs.getInt("alpha", 84).toFloat()) }
+            var length by remember { mutableFloatStateOf(prefs.getInt("length", 32).toFloat()) }
             var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
             var leftBrightness by remember { mutableStateOf(prefs.getBoolean("leftBrightness", true)) }
             var rightVolume by remember { mutableStateOf(prefs.getBoolean("rightVolume", true)) }
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity() {
                         SettingSwitch("Left edge • Brightness",leftBrightness) { leftBrightness=it; save("leftBrightness",it) }
                         SettingSwitch("Right edge • Volume",rightVolume) { rightVolume=it; save("rightVolume",it) }
                         SettingSwitch("Haptic feedback",haptics) { haptics=it; save("haptics",it) }
-                        SettingSwitch("Quick Control Center",quickPanel) { quickPanel=it; save("quickPanel",it) }
+                        
                         SettingSwitch("Flashlight shortcut",flashlight) { flashlight=it; save("flashlight",it) }
                     } }
                     item { Section("SMART HUD") }
@@ -96,8 +97,12 @@ class MainActivity : ComponentActivity() {
                         }
                         Text("Edge thickness  •  ${edge.toInt()} dp",color=Color.White)
                         Slider(edge,{edge=it;save("edge",it.toInt())},valueRange=8f..48f)
-                        Text("Glass opacity  •  ${opacity.toInt()}%",color=Color.White)
-                        Slider(opacity,{opacity=it;save("alpha",it.toInt())},valueRange=20f..100f)
+                        Text("Edge length  •  ${length.toInt()}% of screen",color=Color.White)
+                        Slider(length,{length=it;save("length",it.toInt())},valueRange=10f..100f,steps=8)
+                        Text("Transparency  •  ${(100-opacity).toInt()}% transparent",color=Color.White)
+                        Slider(opacity,{opacity=it;save("alpha",it.toInt())},valueRange=0f..100f,steps=9)
+                        Text("0% opacity = fully transparent but still touch-sensitive",color=Color(0xFFB8C4D8),fontSize=11.sp)
+                        OutlinedButton(onClick={ if(enabled) { stopService(Intent(this@MainActivity,EdgeService::class.java)); ContextCompatStart.start(this@MainActivity) } },modifier=Modifier.fillMaxWidth(),enabled=enabled) { Text("Apply edge size & transparency") }
                     } }
                     item { Section("PERMISSIONS") }
                     item { Panel("Required access","Android asks you to approve these permissions") {
@@ -105,6 +110,7 @@ class MainActivity : ComponentActivity() {
                         PermissionButton("Adjust system brightness") { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:$packageName"))) }
                         PermissionButton("Camera / flashlight") { cameraPermission.launch(Manifest.permission.CAMERA) }
                         PermissionButton("Music HUD notification access") { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+                        PermissionButton("Enable one-tap / double-tap gestures") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                         PermissionButton("Battery optimization settings") { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                     } }
                     item { Section("BACKUP & RESTORE") }
@@ -115,6 +121,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } }
                     item {
+                        Text("One tap: Notifications  •  Double tap: Quick Settings",color=Color(0xFFB7A7FF),fontSize=12.sp,modifier=Modifier.padding(top=8.dp))
                         Text("Designed for Android 17 • Compatible from Android 8.0+",color=Color(0xFF8D9AB2),fontSize=11.sp,modifier=Modifier.padding(vertical=16.dp))
                     }
                 }
