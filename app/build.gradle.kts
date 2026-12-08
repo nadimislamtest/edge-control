@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.shimul.edgeglass"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.shimul.edgeglass"
         minSdk = 26
-        targetSdk = 37
-        versionCode = 3
-        versionName = "3.0.0"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "3.1.0"
     }
 
     buildFeatures { compose = true }
