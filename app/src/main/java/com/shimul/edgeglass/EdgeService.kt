@@ -21,6 +21,10 @@ class EdgeService : Service() {
     private var torchOn=false
     private var cameraId:String?=null
     private val prefs by lazy { getSharedPreferences("edgeglass",MODE_PRIVATE) }
+    private val handler=Handler(Looper.getMainLooper())
+    private var pendingTap:Runnable?=null
+    private var lastTapAt=0L
+
     private val mediaReceiver=object:BroadcastReceiver() {
         override fun onReceive(c:Context?,i:Intent?) {
             val title=i?.getStringExtra("title").orEmpty()
@@ -31,7 +35,7 @@ class EdgeService : Service() {
         super.onCreate()
         val channel="edgeglass_active"
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(channel,"EdgeGlass controls",NotificationManager.IMPORTANCE_LOW))
-        val notification=NotificationCompat.Builder(this,channel).setSmallIcon(android.R.drawable.ic_menu_manage).setContentTitle("EdgeGlass is active").setContentText("Tap the edge handle for quick controls").setOngoing(true).build()
+        val notification=NotificationCompat.Builder(this,channel).setSmallIcon(R.drawable.ic_stat_edgeglass).setContentTitle("EdgeGlass is active").setContentText("Tap once for notifications • twice for Quick Settings").setOngoing(true).build()
         startForeground(17,notification)
         wm=getSystemService(WINDOW_SERVICE) as WindowManager
         runCatching { registerReceiver(mediaReceiver,IntentFilter("com.shimul.edgeglass.MEDIA"),Context.RECEIVER_NOT_EXPORTED) }
@@ -45,33 +49,50 @@ class EdgeService : Service() {
         val view=FrameLayout(this)
         val color=when(prefs.getString("theme","Liquid Glass")) { "Neon"->0xDD42E8F5.toInt(); "AMOLED"->0xFF303030.toInt(); "One UI"->0xDD6F8EFF.toInt(); else->0xCC9B8CFF.toInt() }
         view.background=GradientDrawable().apply { setColor(color); cornerRadius=22*density }
-        view.alpha=(prefs.getInt("alpha",84)/100f).coerceIn(.2f,1f)
-        view.setOnTouchListener(object:View.OnTouchListener {
-            var lastY=0f
-            var moved=false
-            override fun onTouch(v:View,e:MotionEvent):Boolean {
-                when(e.action) {
-                    MotionEvent.ACTION_DOWN->{lastY=e.rawY;moved=false;return true}
-                    MotionEvent.ACTION_MOVE->{
-                        val delta=e.rawY-lastY
-                        if(abs(delta)>3) {
-                            moved=true
-                            if(isBrightness) changeBrightness(if(delta<0) 5 else -5) else changeVolume(if(delta<0) 1 else -1)
-                            lastY=e.rawY
-                        };return true
+        view.alpha=(prefs.getInt("alpha",84)/100f).coerceIn(0f,1f)
+        var lastY=0f
+        var moved=false
+        view.setOnTouchListener { v,e ->
+            when(e.action) {
+                MotionEvent.ACTION_DOWN->{lastY=e.rawY;moved=false;true}
+                MotionEvent.ACTION_MOVE->{
+                    val delta=e.rawY-lastY
+                    if(abs(delta)>3) {
+                        moved=true
+                        if(isBrightness) changeBrightness(if(delta<0) 5 else -5) else changeVolume(if(delta<0) 1 else -1)
+                        lastY=e.rawY
                     }
-                    MotionEvent.ACTION_UP->{
-                        if(!moved) {
-                            if(prefs.getBoolean("quickPanel",true)) showControlPanel() else showIsland(if(isBrightness) "Brightness control" else "Volume control")
-                        } else if(prefs.getBoolean("haptics",true)) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        return true
-                    }
-                };return true
+                    true
+                }
+                MotionEvent.ACTION_UP->{
+                    if(moved) {
+                        if(prefs.getBoolean("haptics",true)) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    } else handleTap()
+                    true
+                }
+                else->true
             }
-        })
-        val p=WindowManager.LayoutParams((prefs.getInt("edge",22)*density).toInt(),(116*density).toInt(),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
+        }
+        val screenHeight=resources.displayMetrics.heightPixels
+        val length=prefs.getInt("length",32).coerceIn(10,100)
+        val height=(screenHeight*length/100).coerceAtLeast((24*density).toInt())
+        val p=WindowManager.LayoutParams((prefs.getInt("edge",22)*density).toInt(),height,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
         p.gravity=gravity
         runCatching { wm.addView(view,p);handles.add(view) }
+    }
+    private fun handleTap() {
+        val now=SystemClock.elapsedRealtime()
+        val doubleTimeout=ViewConfiguration.getDoubleTapTimeout().toLong()
+        if(now-lastTapAt<=doubleTimeout) {
+            pendingTap?.let(handler::removeCallbacks);pendingTap=null;lastTapAt=0L
+            EdgeAccessibilityService.performQuickSettings(this)
+        } else {
+            lastTapAt=now
+            pendingTap=Runnable {
+                pendingTap=null
+                EdgeAccessibilityService.performNotifications(this)
+            }.also { handler.postDelayed(it,doubleTimeout) }
+        }
     }
     private fun changeVolume(step:Int) {
         runCatching {
@@ -128,21 +149,15 @@ class EdgeService : Service() {
     private fun addAction(row:LinearLayout,label:String,action:()->Unit) {
         row.addView(Button(this).apply { text=label;isAllCaps=false;setOnClickListener{action()} },LinearLayout.LayoutParams(0,(-2),1f))
     }
-    private fun openBluetoothSettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
+    private fun openBluetoothSettings() { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     private fun openSystemPanel(action:String) {
-        runCatching {
-            if(Build.VERSION.SDK_INT>=29) startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            else startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        runCatching { if(Build.VERSION.SDK_INT>=29) startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     private fun sendMediaKey() {
         runCatching {
             val audio=getSystemService(AUDIO_SERVICE) as AudioManager
-            val down=KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            val up=KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            audio.dispatchMediaKeyEvent(down);audio.dispatchMediaKeyEvent(up)
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
             showIsland("Media play / pause")
         }.onFailure { showIsland("Open your music app to control playback") }
     }
@@ -166,6 +181,7 @@ class EdgeService : Service() {
     }
     private fun closePanel() { runCatching { panel?.let(wm::removeView) };panel=null }
     override fun onDestroy() {
+        pendingTap?.let(handler::removeCallbacks)
         runCatching { unregisterReceiver(mediaReceiver) }
         handles.forEach { runCatching{wm.removeView(it)} };handles.clear();closePanel()
         runCatching { island?.let(wm::removeView) }
