@@ -14,9 +14,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android 17 SDK from preview channel
+      - name: Install Android 17 preview SDK
+        shell: bash
         run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
           yes | sdkmanager --licenses
           sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0" "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
