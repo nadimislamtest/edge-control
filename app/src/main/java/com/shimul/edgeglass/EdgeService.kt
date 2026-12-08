@@ -106,6 +106,9 @@ class EdgeService : Service() {
         addSlider(root,"Media volume",0,audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { audio.setStreamVolume(AudioManager.STREAM_MUSIC,it,0) }
         val buttons=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         addAction(buttons,"Flashlight") { toggleTorch() }
+        addAction(buttons,"Wi-Fi") { openSystemPanel(Settings.Panel.ACTION_WIFI) }
+        addAction(buttons,"Bluetooth") { openSystemPanel(Settings.Panel.ACTION_BLUETOOTH) }
+        addAction(buttons,"Media") { sendMediaKey() }
         addAction(buttons,"Settings") { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         addAction(buttons,"Close") { closePanel() }
         root.addView(buttons)
@@ -124,6 +127,21 @@ class EdgeService : Service() {
     }
     private fun addAction(row:LinearLayout,label:String,action:()->Unit) {
         row.addView(Button(this).apply { text=label;isAllCaps=false;setOnClickListener{action()} },LinearLayout.LayoutParams(0,(-2),1f))
+    }
+    private fun openSystemPanel(action:String) {
+        runCatching {
+            if(Build.VERSION.SDK_INT>=29) startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            else startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+    private fun sendMediaKey() {
+        runCatching {
+            val audio=getSystemService(AUDIO_SERVICE) as AudioManager
+            val down=KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            val up=KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            audio.dispatchMediaKeyEvent(down);audio.dispatchMediaKeyEvent(up)
+            showIsland("Media play / pause")
+        }.onFailure { showIsland("Open your music app to control playback") }
     }
     private fun toggleTorch() {
         if(!prefs.getBoolean("flashlight",true)) { showIsland("Flashlight shortcut is disabled");return }
