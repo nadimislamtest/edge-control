@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
                         PermissionButton("Adjust system brightness") { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:$packageName"))) }
                         PermissionButton("Camera / flashlight") { cameraPermission.launch(Manifest.permission.CAMERA) }
                         PermissionButton("Music HUD notification access") { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+                        PermissionButton("Battery optimization settings") { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                     } }
                     item { Section("BACKUP & RESTORE") }
                     item { Panel("Keep your setup safe","Export or restore all EdgeGlass preferences") {
