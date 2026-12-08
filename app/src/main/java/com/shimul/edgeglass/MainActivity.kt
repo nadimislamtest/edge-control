@@ -45,6 +45,10 @@ class MainActivity : ComponentActivity() {
             var musicHud by remember { mutableStateOf(prefs.getBoolean("musicHud", true)) }
             var quickPanel by remember { mutableStateOf(prefs.getBoolean("quickPanel", true)) }
             var flashlight by remember { mutableStateOf(prefs.getBoolean("flashlight", true)) }
+            var leftSingle by remember { mutableStateOf(prefs.getString("leftSingleAction", "notifications") ?: "notifications") }
+            var leftDouble by remember { mutableStateOf(prefs.getString("leftDoubleAction", "quick_settings") ?: "quick_settings") }
+            var rightSingle by remember { mutableStateOf(prefs.getString("rightSingleAction", "notifications") ?: "notifications") }
+            var rightDouble by remember { mutableStateOf(prefs.getString("rightDoubleAction", "quick_settings") ?: "quick_settings") }
             val dark = darkColorScheme(primary=Color(0xFFB7A7FF), secondary=Color(0xFF78E7E8), background=Color(0xFF080B14), surface=Color(0xFF171F31))
             MaterialTheme(colorScheme=dark) {
                 LazyColumn(
@@ -80,6 +84,15 @@ class MainActivity : ComponentActivity() {
                         SettingSwitch("Haptic feedback",haptics) { haptics=it; save("haptics",it) }
                         
                         SettingSwitch("Flashlight shortcut",flashlight) { flashlight=it; save("flashlight",it) }
+                    } }
+                    item { Panel("Tap actions","Customize one tap and double tap independently for each edge") {
+                        Text("LEFT EDGE",color=Color(0xFF78E7E8),fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+                        ActionSelector("One tap",leftSingle) { leftSingle=it; save("leftSingleAction",it) }
+                        ActionSelector("Double tap",leftDouble) { leftDouble=it; save("leftDoubleAction",it) }
+                        Divider(color=Color(0x335E6C88))
+                        Text("RIGHT EDGE",color=Color(0xFF78E7E8),fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+                        ActionSelector("One tap",rightSingle) { rightSingle=it; save("rightSingleAction",it) }
+                        ActionSelector("Double tap",rightDouble) { rightDouble=it; save("rightDoubleAction",it) }
                     } }
                     item { Section("SMART HUD") }
                     item { Panel("Floating island & media","Compact top HUD for control feedback") {
@@ -121,7 +134,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } }
                     item {
-                        Text("One tap: Notifications  •  Double tap: Quick Settings",color=Color(0xFFB7A7FF),fontSize=12.sp,modifier=Modifier.padding(top=8.dp))
+                        Text("Each edge has independent one-tap and double-tap actions.",color=Color(0xFFB7A7FF),fontSize=12.sp,modifier=Modifier.padding(top=8.dp))
                         Text("Designed for Android 17 • Compatible from Android 8.0+",color=Color(0xFF8D9AB2),fontSize=11.sp,modifier=Modifier.padding(vertical=16.dp))
                     }
                 }
@@ -149,6 +162,32 @@ private object ContextCompatStart {
         if(Build.VERSION.SDK_INT>=26) activity.startForegroundService(intent) else activity.startService(intent)
     }
 }
+
+@Composable private fun ActionSelector(label:String,value:String,onChange:(String)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf(
+        "notifications" to "Notification Panel",
+        "quick_settings" to "Quick Settings",
+        "control_center" to "EdgeGlass Control Center",
+        "none" to "None • Do nothing"
+    )
+    val selected = options.firstOrNull { it.first==value }?.second ?: "Notification Panel"
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(label,color=Color(0xFFB8C4D8),fontSize=12.sp)
+        Box {
+            OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()) {
+                Text(selected,modifier=Modifier.weight(1f))
+                Icon(Icons.Default.ArrowDropDown,null)
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                options.forEach { (key,title) ->
+                    DropdownMenuItem(text={Text(title)},onClick={ expanded=false; onChange(key) })
+                }
+            }
+        }
+    }
+}
+
 @Composable private fun Panel(title:String,subtitle:String,content:@Composable ColumnScope.()->Unit) {
     Surface(color=Color(0xD91B263B),shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
