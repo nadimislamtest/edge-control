@@ -1,8 +1,10 @@
 package com.shimul.edgeglass
 
+import android.Manifest
 import android.app.*
 import android.content.*
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -12,75 +14,146 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
- private val prefs by lazy { getSharedPreferences("edgeglass", MODE_PRIVATE) }
- private val exporter = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u -> u?.let { backup(it) } }
- private val importer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { restore(it) } }
- override fun onCreate(savedInstanceState: Bundle?) {
-  super.onCreate(savedInstanceState)
-  setContent {
-   var active by remember { mutableStateOf(prefs.getBoolean("active", false)) }
-   var theme by remember { mutableStateOf(prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass") }
-   var edge by remember { mutableFloatStateOf(prefs.getInt("edge", 24).toFloat()) }
-   var alpha by remember { mutableFloatStateOf(prefs.getInt("alpha", 82).toFloat()) }
-   MaterialTheme(colorScheme = darkColorScheme(primary=Color(0xFFB5A7FF), secondary=Color(0xFF74E4E9), surface=Color(0xFF1B2235))) {
-    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF151C31),Color(0xFF070A12),Color(0xFF211A36)))).padding(20.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
-     item {
-      Spacer(Modifier.height(20.dp))
-      Text("EDGEGLASS", color=Color(0xFFB5A7FF), fontSize=12.sp, letterSpacing=4.sp)
-      Text("Your screen. Your flow.", color=Color.White, fontSize=28.sp)
-      Text("Premium edge experience", color=Color.LightGray)
-     }
-     item { CardBlock("Edge controls", if(active) "Controls are active" else "Turn on your floating controls") {
-      Row(verticalAlignment=Alignment.CenterVertically) { Text("Enable EdgeGlass", Modifier.weight(1f), color=Color.White); Switch(active,{ value ->
-       if(value && !Settings.canDrawOverlays(this@MainActivity)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
-       else if(value) startForegroundService(Intent(this@MainActivity,EdgeService::class.java)) else stopService(Intent(this@MainActivity,EdgeService::class.java))
-       active=value; prefs.edit().putBoolean("active",value).apply()
-      }) }
-      Text("Brightness • Volume • Floating glass HUD", color=Color(0xFFB8C1D5), fontSize=12.sp)
-     } }
-     item { Text("PERSONALIZATION",color=Color(0xFF9BA8C2),fontSize=11.sp,letterSpacing=2.sp) }
-     item { CardBlock("Visual style","Choose your glass finish") {
-      listOf("Liquid Glass","One UI","AMOLED","Minimal","Neon").forEach { name ->
-       Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(theme==name,{theme=name;prefs.edit().putString("theme",name).apply()}); Text(name,color=Color.White) }
-      }
-     } }
-     item { CardBlock("Edge thickness","${edge.toInt()} dp") { Slider(edge,{edge=it;prefs.edit().putInt("edge",it.toInt()).apply()},valueRange=8f..48f) } }
-     item { CardBlock("Glass opacity","${alpha.toInt()}%") { Slider(alpha,{alpha=it;prefs.edit().putInt("alpha",it.toInt()).apply()},valueRange=20f..100f) } }
-     item { CardBlock("Permissions","Allow EdgeGlass to appear over other apps") { Button(onClick={startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))},modifier=Modifier.fillMaxWidth()){Text("Grant overlay permission")} } }
-     item { CardBlock("Backup & restore","Export or recover your EdgeGlass setup") {
-      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       Button(onClick={exporter.launch("EdgeGlass-backup.json")},modifier=Modifier.weight(1f)){Text("Backup")}
-       OutlinedButton(onClick={importer.launch(arrayOf("application/json"))},modifier=Modifier.weight(1f)){Text("Restore")}
-      }
-     } }
-     item { Text("EdgeGlass • Modern Android edge tools",color=Color(0xFF8792A9),fontSize=11.sp,modifier=Modifier.padding(10.dp)) }
+    private val prefs by lazy { getSharedPreferences("edgeglass", MODE_PRIVATE) }
+    private val exporter = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(::backup) }
+    private val importer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::restore) }
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            var enabled by remember { mutableStateOf(prefs.getBoolean("active", false)) }
+            var theme by remember { mutableStateOf(prefs.getString("theme", "Liquid Glass") ?: "Liquid Glass") }
+            var edge by remember { mutableFloatStateOf(prefs.getInt("edge", 22).toFloat()) }
+            var opacity by remember { mutableFloatStateOf(prefs.getInt("alpha", 84).toFloat()) }
+            var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+            var leftBrightness by remember { mutableStateOf(prefs.getBoolean("leftBrightness", true)) }
+            var rightVolume by remember { mutableStateOf(prefs.getBoolean("rightVolume", true)) }
+            var dynamicIsland by remember { mutableStateOf(prefs.getBoolean("dynamicIsland", true)) }
+            var musicHud by remember { mutableStateOf(prefs.getBoolean("musicHud", true)) }
+            var quickPanel by remember { mutableStateOf(prefs.getBoolean("quickPanel", true)) }
+            var flashlight by remember { mutableStateOf(prefs.getBoolean("flashlight", true)) }
+            val dark = darkColorScheme(primary=Color(0xFFB7A7FF), secondary=Color(0xFF78E7E8), background=Color(0xFF080B14), surface=Color(0xFF171F31))
+            MaterialTheme(colorScheme=dark) {
+                LazyColumn(
+                    Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101A30),Color(0xFF080B14),Color(0xFF211932)))).padding(horizontal=18.dp),
+                    verticalArrangement=Arrangement.spacedBy(13.dp)
+                ) {
+                    item {
+                        Spacer(Modifier.height(28.dp))
+                        Text("EDGEGLASS  /  STUDIO", color=Color(0xFFB7A7FF), fontSize=11.sp, letterSpacing=3.sp, fontWeight=FontWeight.Bold)
+                        Text("Your screen.\nYour flow.", color=Color.White, fontSize=34.sp, lineHeight=38.sp, fontWeight=FontWeight.SemiBold)
+                        Text("Liquid Glass controls for Android", color=Color(0xFFADB8CD), fontSize=14.sp)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    item {
+                        Panel("EdgeGlass service", if(enabled) "Your edge controls are running" else "Enable to use the floating controls") {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text("Enable edge controls",color=Color.White,fontWeight=FontWeight.Medium); Text("Runs only when you turn it on",color=Color.LightGray,fontSize=11.sp) }
+                                Switch(enabled,{ value ->
+                                    if(value && !Settings.canDrawOverlays(this@MainActivity)) {
+                                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                                    } else if(value) {
+                                        ContextCompatStart.start(this@MainActivity)
+                                    } else stopService(Intent(this@MainActivity,EdgeService::class.java))
+                                    enabled=value; prefs.edit().putBoolean("active",value).apply()
+                                })
+                            }
+                        }
+                    }
+                    item { Section("GESTURES & CONTROLS") }
+                    item { Panel("Edge gestures","Choose what each side controls") {
+                        SettingSwitch("Left edge • Brightness",leftBrightness) { leftBrightness=it; save("leftBrightness",it) }
+                        SettingSwitch("Right edge • Volume",rightVolume) { rightVolume=it; save("rightVolume",it) }
+                        SettingSwitch("Haptic feedback",haptics) { haptics=it; save("haptics",it) }
+                        SettingSwitch("Quick Control Center",quickPanel) { quickPanel=it; save("quickPanel",it) }
+                        SettingSwitch("Flashlight shortcut",flashlight) { flashlight=it; save("flashlight",it) }
+                    } }
+                    item { Section("SMART HUD") }
+                    item { Panel("Floating island & media","Compact top HUD for control feedback") {
+                        SettingSwitch("Dynamic Island style HUD",dynamicIsland) { dynamicIsland=it; save("dynamicIsland",it) }
+                        SettingSwitch("Music notification HUD",musicHud) { musicHud=it; save("musicHud",it) }
+                        OutlinedButton(onClick={startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))},modifier=Modifier.fillMaxWidth()) { Text("Enable music notification access") }
+                    } }
+                    item { Section("APPEARANCE") }
+                    item { Panel("Glass theme","Choose your preferred interface") {
+                        listOf("Liquid Glass","One UI","AMOLED","Minimal","Neon").forEach { name ->
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                RadioButton(theme==name,{theme=name;save("theme",name)})
+                                Text(name,color=Color.White)
+                            }
+                        }
+                        Text("Edge thickness  •  ${edge.toInt()} dp",color=Color.White)
+                        Slider(edge,{edge=it;save("edge",it.toInt())},valueRange=8f..48f)
+                        Text("Glass opacity  •  ${opacity.toInt()}%",color=Color.White)
+                        Slider(opacity,{opacity=it;save("alpha",it.toInt())},valueRange=20f..100f)
+                    } }
+                    item { Section("PERMISSIONS") }
+                    item { Panel("Required access","Android asks you to approve these permissions") {
+                        PermissionButton("Display over other apps") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName"))) }
+                        PermissionButton("Adjust system brightness") { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:$packageName"))) }
+                        PermissionButton("Camera / flashlight") { cameraPermission.launch(Manifest.permission.CAMERA) }
+                        PermissionButton("Music HUD notification access") { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+                    } }
+                    item { Section("BACKUP & RESTORE") }
+                    item { Panel("Keep your setup safe","Export or restore all EdgeGlass preferences") {
+                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Button(onClick={exporter.launch("EdgeGlass-full-backup.json")},modifier=Modifier.weight(1f)) { Icon(Icons.Default.Backup,null); Spacer(Modifier.width(6.dp)); Text("Backup") }
+                            OutlinedButton(onClick={importer.launch(arrayOf("application/json"))},modifier=Modifier.weight(1f)) { Icon(Icons.Default.Restore,null); Spacer(Modifier.width(6.dp)); Text("Restore") }
+                        }
+                    } }
+                    item {
+                        Text("Designed for Android 17 • Compatible from Android 8.0+",color=Color(0xFF8D9AB2),fontSize=11.sp,modifier=Modifier.padding(vertical=16.dp))
+                    }
+                }
+            }
+        }
     }
-   }
-  }
- }
- private fun backup(uri:Uri) {
-  val j=JSONObject().put("active",prefs.getBoolean("active",false)).put("theme",prefs.getString("theme","Liquid Glass")).put("edge",prefs.getInt("edge",24)).put("alpha",prefs.getInt("alpha",82))
-  contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(j.toString(2))}
- }
- private fun restore(uri:Uri) { runCatching {
-  val j=JSONObject(contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()} ?: return)
-  prefs.edit().putBoolean("active",j.optBoolean("active")).putString("theme",j.optString("theme","Liquid Glass")).putInt("edge",j.optInt("edge",24)).putInt("alpha",j.optInt("alpha",82)).apply()
-  recreate()
- } }
+    private fun save(key:String,value:Any) { prefs.edit().apply { when(value) { is Boolean -> putBoolean(key,value); is Int -> putInt(key,value); is String -> putString(key,value) } }.apply() }
+    private fun backup(uri:Uri) {
+        val all=JSONObject()
+        prefs.all.forEach { (k,v) -> when(v) { is Boolean -> all.put(k,v); is Int -> all.put(k,v); is Long -> all.put(k,v); is Float -> all.put(k,v.toDouble()); is String -> all.put(k,v) } }
+        contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(JSONObject().put("app","EdgeGlass").put("version",2).put("settings",all).toString(2)) }
+    }
+    private fun restore(uri:Uri) { runCatching {
+        val root=JSONObject(contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()} ?: return)
+        val j=root.optJSONObject("settings") ?: root
+        val e=prefs.edit()
+        j.keys().forEach { k -> when(val v=j.get(k)) { is Boolean -> e.putBoolean(k,v); is Int -> e.putInt(k,v); is Long -> e.putLong(k,v); is Double -> e.putFloat(k,v.toFloat()); is String -> e.putString(k,v) } }
+        e.apply(); recreate()
+    } }
 }
-@Composable private fun CardBlock(title:String, subtitle:String, content:@Composable ColumnScope.()->Unit) {
- Surface(color=Color(0xBB1C263B),shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
-  Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-   Text(title,color=Color.White,fontSize=17.sp); Text(subtitle,color=Color(0xFFB7C0D2),fontSize=12.sp); content()
-  }
- }
+
+private object ContextCompatStart {
+    fun start(activity:ComponentActivity) {
+        val intent=Intent(activity,EdgeService::class.java)
+        if(Build.VERSION.SDK_INT>=26) activity.startForegroundService(intent) else activity.startService(intent)
+    }
+}
+@Composable private fun Panel(title:String,subtitle:String,content:@Composable ColumnScope.()->Unit) {
+    Surface(color=Color(0xD91B263B),shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            Text(title,color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+            Text(subtitle,color=Color(0xFFB8C4D8),fontSize=12.sp)
+            content()
+        }
+    }
+}
+@Composable private fun Section(label:String) { Text(label,color=Color(0xFF9EAAC1),fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(start=4.dp,top=6.dp)) }
+@Composable private fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) { Text(label,color=Color.White,modifier=Modifier.weight(1f),fontSize=14.sp); Switch(checked,onChange) }
+}
+@Composable private fun PermissionButton(label:String,onClick:()->Unit) {
+    OutlinedButton(onClick=onClick,modifier=Modifier.fillMaxWidth()) { Text(label) }
 }
