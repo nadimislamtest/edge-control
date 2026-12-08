@@ -128,7 +128,10 @@ class EdgeService : Service() {
     private fun addAction(row:LinearLayout,label:String,action:()->Unit) {
         row.addView(Button(this).apply { text=label;isAllCaps=false;setOnClickListener{action()} },LinearLayout.LayoutParams(0,(-2),1f))
     }
-    private fun openBluetoothSettings() {\n        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }\n    }\n    private fun openSystemPanel(action:String) {
+    private fun openBluetoothSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    private fun openSystemPanel(action:String) {
         runCatching {
             if(Build.VERSION.SDK_INT>=29) startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             else startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
