@@ -22,8 +22,9 @@ class EdgeService : Service() {
     private var cameraId:String?=null
     private val prefs by lazy { getSharedPreferences("edgeglass",MODE_PRIVATE) }
     private val handler=Handler(Looper.getMainLooper())
-    private var pendingTap:Runnable?=null
-    private var lastTapAt=0L
+    private data class TapState(var pending:Runnable?=null)
+    private val leftTapState=TapState()
+    private val rightTapState=TapState()
 
     private val mediaReceiver=object:BroadcastReceiver() {
         override fun onReceive(c:Context?,i:Intent?) {
@@ -67,7 +68,7 @@ class EdgeService : Service() {
                 MotionEvent.ACTION_UP->{
                     if(moved) {
                         if(prefs.getBoolean("haptics",true)) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    } else handleTap()
+                    } else handleTap(isBrightness)
                     true
                 }
                 else->true
@@ -80,18 +81,28 @@ class EdgeService : Service() {
         p.gravity=gravity
         runCatching { wm.addView(view,p);handles.add(view) }
     }
-    private fun handleTap() {
-        val now=SystemClock.elapsedRealtime()
+    private fun handleTap(isLeft:Boolean) {
+        val state=if(isLeft) leftTapState else rightTapState
+        val side=if(isLeft) "left" else "right"
         val doubleTimeout=ViewConfiguration.getDoubleTapTimeout().toLong()
-        if(now-lastTapAt<=doubleTimeout) {
-            pendingTap?.let(handler::removeCallbacks);pendingTap=null;lastTapAt=0L
-            EdgeAccessibilityService.performQuickSettings(this)
+        val existing=state.pending
+        if(existing!=null) {
+            handler.removeCallbacks(existing)
+            state.pending=null
+            performGestureAction(prefs.getString("${side}DoubleAction","quick_settings") ?: "quick_settings")
         } else {
-            lastTapAt=now
-            pendingTap=Runnable {
-                pendingTap=null
-                EdgeAccessibilityService.performNotifications(this)
+            state.pending=Runnable {
+                state.pending=null
+                performGestureAction(prefs.getString("${side}SingleAction","notifications") ?: "notifications")
             }.also { handler.postDelayed(it,doubleTimeout) }
+        }
+    }
+    private fun performGestureAction(action:String) {
+        when(action) {
+            "notifications" -> EdgeAccessibilityService.performNotifications(this)
+            "quick_settings" -> EdgeAccessibilityService.performQuickSettings(this)
+            "control_center" -> showControlPanel()
+            "none" -> Unit
         }
     }
     private fun changeVolume(step:Int) {
@@ -181,7 +192,8 @@ class EdgeService : Service() {
     }
     private fun closePanel() { runCatching { panel?.let(wm::removeView) };panel=null }
     override fun onDestroy() {
-        pendingTap?.let(handler::removeCallbacks)
+        leftTapState.pending?.let(handler::removeCallbacks)
+        rightTapState.pending?.let(handler::removeCallbacks)
         runCatching { unregisterReceiver(mediaReceiver) }
         handles.forEach { runCatching{wm.removeView(it)} };handles.clear();closePanel()
         runCatching { island?.let(wm::removeView) }
