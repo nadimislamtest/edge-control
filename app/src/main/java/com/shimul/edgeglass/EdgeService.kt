@@ -45,109 +45,164 @@ class EdgeService : Service() {
             if(prefs.getBoolean("rightVolume",true)) addHandle(Gravity.END or Gravity.CENTER_VERTICAL,false)
         }
     }
-    private fun addHandle(gravity:Int,isBrightness:Boolean) {
+    private fun addHandle(gravity:Int,isLeft:Boolean) {
         val density=resources.displayMetrics.density
         val view=FrameLayout(this)
-        val color=when(prefs.getString("theme","Liquid Glass")) { "Neon"->0xDD42E8F5.toInt(); "AMOLED"->0xFF303030.toInt(); "One UI"->0xDD6F8EFF.toInt(); else->0xCC9B8CFF.toInt() }
+        val color=when(prefs.getString("theme","Liquid Glass")) {
+            "Neon"->0xDD42E8F5.toInt(); "AMOLED"->0xFF303030.toInt()
+            "One UI"->0xDD6F8EFF.toInt(); else->0xCC9B8CFF.toInt()
+        }
         view.background=GradientDrawable().apply { setColor(color); cornerRadius=22*density }
         view.alpha=(prefs.getInt("alpha",84)/100f).coerceIn(0f,1f)
-        var lastY=0f
-        var moved=false
+        val touchSlop=ViewConfiguration.get(this).scaledTouchSlop
+        val holdDelay=ViewConfiguration.getLongPressTimeout().toLong()
+        var downX=0f
+        var downY=0f
+        var holdTask:Runnable?=null
         view.setOnTouchListener { v,e ->
             when(e.action) {
-                MotionEvent.ACTION_DOWN->{lastY=e.rawY;moved=false;true}
-                MotionEvent.ACTION_MOVE->{
-                    val delta=e.rawY-lastY
-                    if(abs(delta)>3) {
-                        moved=true
-                        if(isBrightness) changeBrightness(if(delta<0) 5 else -5) else changeVolume(if(delta<0) 1 else -1)
-                        lastY=e.rawY
+                MotionEvent.ACTION_DOWN -> {
+                    downX=e.rawX; downY=e.rawY
+                    holdTask=Runnable {
+                        if(prefs.getBoolean("haptics",true)) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        showSidePanel(isLeft)
+                    }.also { handler.postDelayed(it,holdDelay) }
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if(abs(e.rawX-downX)>touchSlop || abs(e.rawY-downY)>touchSlop) {
+                        holdTask?.let(handler::removeCallbacks)
+                        holdTask=null
                     }
+                    // Swiping on the edge never changes volume or brightness.
                     true
                 }
-                MotionEvent.ACTION_UP->{
-                    if(moved) {
-                        if(prefs.getBoolean("haptics",true)) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    } else handleTap(isBrightness)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    holdTask?.let(handler::removeCallbacks); holdTask=null
                     true
                 }
-                else->true
+                else -> true
             }
         }
         val screenHeight=resources.displayMetrics.heightPixels
         val length=prefs.getInt("length",32).coerceIn(10,100)
         val height=(screenHeight*length/100).coerceAtLeast((24*density).toInt())
-        val p=WindowManager.LayoutParams((prefs.getInt("edge",22)*density).toInt(),height,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
+        val p=WindowManager.LayoutParams((prefs.getInt("edge",22)*density).toInt(),height,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT)
         p.gravity=gravity
         runCatching { wm.addView(view,p);handles.add(view) }
     }
-    private fun handleTap(isLeft:Boolean) {
-        val state=if(isLeft) leftTapState else rightTapState
-        val side=if(isLeft) "left" else "right"
-        val doubleTimeout=ViewConfiguration.getDoubleTapTimeout().toLong()
-        val existing=state.pending
-        if(existing!=null) {
-            handler.removeCallbacks(existing)
-            state.pending=null
-            performGestureAction(prefs.getString("${side}DoubleAction","quick_settings") ?: "quick_settings")
-        } else {
-            state.pending=Runnable {
-                state.pending=null
-                performGestureAction(prefs.getString("${side}SingleAction","notifications") ?: "notifications")
-            }.also { handler.postDelayed(it,doubleTimeout) }
-        }
-    }
-    private fun performGestureAction(action:String) {
-        when(action) {
-            "notifications" -> EdgeAccessibilityService.performNotifications(this)
-            "quick_settings" -> EdgeAccessibilityService.performQuickSettings(this)
-            "control_center" -> showControlPanel()
-            "none" -> Unit
-        }
-    }
-    private fun changeVolume(step:Int) {
-        runCatching {
-            val audio=getSystemService(AUDIO_SERVICE) as AudioManager
-            val current=audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC,(current+step).coerceIn(0,max),0)
-            showIsland("Volume  ${(audio.getStreamVolume(AudioManager.STREAM_MUSIC)*100/max)}%")
-        }.onFailure { showIsland("Use device volume controls") }
-    }
-    private fun changeBrightness(step:Int) {
-        if(!Settings.System.canWrite(this)) { showIsland("Allow brightness access in EdgeGlass");return }
-        runCatching {
-            val now=Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128)
-            Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,(now+step*2.55f).toInt().coerceIn(1,255))
-            showIsland("Brightness  ${((now+step*2.55f).toInt().coerceIn(1,255)*100/255)}%")
-        }
-    }
-    private fun showControlPanel() {
-        runCatching { panel?.let(wm::removeView) }
+
+    private fun showSidePanel(isLeft:Boolean) {
+        closePanel()
         val d=resources.displayMetrics.density
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding((18*d).toInt(),(16*d).toInt(),(18*d).toInt(),(14*d).toInt())
-            background=GradientDrawable().apply { setColor(0xF01A2235.toInt());cornerRadius=28*d;setStroke((1*d).toInt(),0x667F8CFF) }
+            setPadding((16*d).toInt(),(14*d).toInt(),(16*d).toInt(),(14*d).toInt())
+            background=GradientDrawable().apply { setColor(0xF01A2235.toInt());cornerRadius=26*d;setStroke((1*d).toInt(),0x667F8CFF) }
         }
-        root.addView(TextView(this).apply { text="EDGEGLASS  •  CONTROL CENTER";textSize=12f;setTextColor(0xFFB7A7FF.toInt()) })
-        addSlider(root,"Brightness",0,255,runCatching{Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128)}.getOrDefault(128)) { value ->
-            if(Settings.System.canWrite(this)) Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,value) else showIsland("Grant brightness permission")
+        fun heading(title:String,subtitle:String) {
+            root.addView(TextView(this).apply { text=title;textSize=15f;setTextColor(-1) })
+            root.addView(TextView(this).apply { text=subtitle;textSize=10f;setTextColor(0xFFB8C4D8.toInt()) })
         }
-        val audio=getSystemService(AUDIO_SERVICE) as AudioManager
-        addSlider(root,"Media volume",0,audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { audio.setStreamVolume(AudioManager.STREAM_MUSIC,it,0) }
-        val buttons=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        addAction(buttons,"Flashlight") { toggleTorch() }
-        addAction(buttons,"Wi-Fi") { openSystemPanel(Settings.Panel.ACTION_WIFI) }
-        addAction(buttons,"Bluetooth") { openBluetoothSettings() }
-        addAction(buttons,"Media") { sendMediaKey() }
-        addAction(buttons,"Settings") { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-        addAction(buttons,"Close") { closePanel() }
-        root.addView(buttons)
-        val p=WindowManager.LayoutParams((resources.displayMetrics.widthPixels*.88f).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
-        p.gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;p.y=(80*d).toInt()
+        fun actionRow(vararg actions:Pair<String,()->Unit>) {
+            val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+            actions.forEach { item ->
+                row.addView(Button(this).apply {
+                    text=item.first;isAllCaps=false;textSize=11f
+                    setOnClickListener { item.second() }
+                },LinearLayout.LayoutParams(0,(-2),1f))
+            }
+            root.addView(row)
+        }
+        if(isLeft) {
+            heading("QUICK SETTINGS","Left edge controls")
+            actionRow(
+                "Internet" to { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+                "Bluetooth" to { openBluetoothSettings() }
+            )
+            actionRow(
+                "Auto-rotate" to { toggleRotation() },
+                "Flashlight" to { toggleTorch(); closePanel() }
+            )
+            actionRow(
+                "Quick panel" to { EdgeAccessibilityService.performQuickSettings(this); closePanel() },
+                "Settings" to { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; closePanel() }
+            )
+            root.addView(TextView(this).apply { text="Brightness";textSize=12f;setTextColor(-1) })
+            val brightness=runCatching { Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128) }.getOrDefault(128)
+            root.addView(SeekBar(this).apply {
+                max=255;progress=brightness
+                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s:SeekBar?,value:Int,user:Boolean) {
+                        if(user) {
+                            if(Settings.System.canWrite(this@EdgeService)) Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,value)
+                            else showIsland("Allow brightness access in EdgeGlass")
+                        }
+                    }
+                    override fun onStartTrackingTouch(s:SeekBar?) {}
+                    override fun onStopTrackingTouch(s:SeekBar?) {}
+                })
+            })
+        } else {
+            heading("VOLUME","Right edge control")
+            val audio=getSystemService(AUDIO_SERVICE) as AudioManager
+            val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val current=audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            root.addView(TextView(this).apply { text="Media volume: "+(current*100/max)+"%";textSize=12f;setTextColor(-1) })
+            root.addView(SeekBar(this).apply {
+                this.max=max;progress=current
+                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s:SeekBar?,value:Int,user:Boolean) { if(user) audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0) }
+                    override fun onStartTrackingTouch(s:SeekBar?) {}
+                    override fun onStopTrackingTouch(s:SeekBar?) {}
+                })
+            })
+            actionRow(
+                "Volume −" to { audio.setStreamVolume(AudioManager.STREAM_MUSIC,(audio.getStreamVolume(AudioManager.STREAM_MUSIC)-1).coerceAtLeast(0),0);showSidePanel(false) },
+                "Volume +" to { audio.setStreamVolume(AudioManager.STREAM_MUSIC,(audio.getStreamVolume(AudioManager.STREAM_MUSIC)+1).coerceAtMost(max),0);showSidePanel(false) }
+            )
+        }
+        root.addView(Button(this).apply { text="Close";isAllCaps=false;setOnClickListener { closePanel() } })
+        val p=WindowManager.LayoutParams((if(isLeft) 248*d else 220*d).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT)
+        p.gravity=(if(isLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
+        p.x=(8*d).toInt()
         panel=root
-        runCatching { wm.addView(root,p) }
+        runCatching { wm.addView(root,p) }.onFailure { panel=null }
+    }
+
+    private fun toggleRotation() {
+        if(!Settings.System.canWrite(this)) { showIsland("Allow system settings access for Auto-rotate");return }
+        runCatching {
+            val enabled=Settings.System.getInt(contentResolver,Settings.System.ACCELEROMETER_ROTATION,0)==1
+            Settings.System.putInt(contentResolver,Settings.System.ACCELEROMETER_ROTATION,if(enabled) 0 else 1)
+            showIsland(if(enabled) "Auto-rotate off" else "Auto-rotate on")
+        }.onFailure { showIsland("Could not change Auto-rotate") }
+    }
+    private fun openBluetoothSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    private fun openSystemPanel(action:String) {
+        runCatching {
+            if(Build.VERSION.SDK_INT>=29) startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            else startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+    private fun toggleTorch() {
+        if(!prefs.getBoolean("flashlight",true)) { showIsland("Flashlight shortcut is disabled");return }
+        runCatching {
+            val manager=getSystemService(CAMERA_SERVICE) as CameraManager
+            if(cameraId==null) cameraId=manager.cameraIdList.firstOrNull {
+                manager.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE)==true
+            }
+            cameraId?.let { torchOn=!torchOn;manager.setTorchMode(it,torchOn);showIsland(if(torchOn) "Flashlight on" else "Flashlight off") }
+                ?: showIsland("No flashlight found")
+        }.onFailure { showIsland("Allow camera permission for flashlight") }
     }
     private fun addSlider(root:LinearLayout,label:String,min:Int,max:Int,value:Int,onChange:(Int)->Unit) {
         root.addView(TextView(this).apply { text=label;setTextColor(-1);textSize=13f })
