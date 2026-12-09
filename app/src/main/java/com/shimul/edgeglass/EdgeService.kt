@@ -165,7 +165,7 @@ class EdgeService : Service() {
         if(isLeft) {
             // Separate edge strips: brightness first, configurable quick controls beside it.
             val brightnessPanel=glassColumn()
-            addIcon(brightnessPanel,"☀","Brightness") {}
+            addIcon(brightnessPanel,"brightness","Brightness") {}
             val brightness=runCatching { Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128) }.getOrDefault(128)
             addVerticalSlider(brightnessPanel,brightness,255) { value ->
                 if(Settings.System.canWrite(this)) Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,value)
@@ -197,7 +197,7 @@ class EdgeService : Service() {
             addGlassPanel(shortcuts,true,64)
         } else {
             val volumePanel=glassColumn()
-            addIcon(volumePanel,"◖","Media volume") {}
+            addIcon(volumePanel,"volume","Media volume") {}
             val audio=getSystemService(AUDIO_SERVICE) as AudioManager
             val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             addVerticalSlider(volumePanel,audio.getStreamVolume(AudioManager.STREAM_MUSIC),max) { value ->
@@ -233,6 +233,8 @@ class EdgeService : Service() {
             c.save(); c.translate(width/2f,height/2f); c.scale(d,d)
             val path=android.graphics.Path()
             when(key) {
+                "brightness" -> { c.drawCircle(0f,0f,5f,p); for(i in 0..7){val a=i*Math.PI/4;line(c,(Math.cos(a)*8).toFloat(),(Math.sin(a)*8).toFloat(),(Math.cos(a)*11).toFloat(),(Math.sin(a)*11).toFloat())} }
+                "volume" -> { path.moveTo(-10f,-4f);path.lineTo(-5f,-4f);path.lineTo(2f,-10f);path.lineTo(2f,10f);path.lineTo(-5f,4f);path.lineTo(-10f,4f);path.close();c.drawPath(path,p);c.drawArc(-2f,-8f,12f,8f,-65f,130f,false,p) }
                 "internet" -> {
                     c.drawArc(-11f,-9f,11f,13f,220f,100f,false,p); c.drawArc(-7f,-5f,7f,13f,220f,100f,false,p)
                     c.drawCircle(0f,8f,1.8f,p.apply { style=android.graphics.Paint.Style.FILL }); p.style=android.graphics.Paint.Style.STROKE
