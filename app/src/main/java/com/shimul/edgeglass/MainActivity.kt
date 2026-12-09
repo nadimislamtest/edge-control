@@ -45,6 +45,13 @@ class MainActivity : ComponentActivity() {
             var musicHud by remember { mutableStateOf(prefs.getBoolean("musicHud", true)) }
             var quickPanel by remember { mutableStateOf(prefs.getBoolean("quickPanel", true)) }
             var flashlight by remember { mutableStateOf(prefs.getBoolean("flashlight", true)) }
+            var quickInternet by remember { mutableStateOf(prefs.getBoolean("quick_internet", true)) }
+            var quickBluetooth by remember { mutableStateOf(prefs.getBoolean("quick_bluetooth", true)) }
+            var quickRotation by remember { mutableStateOf(prefs.getBoolean("quick_rotation", true)) }
+            var quickTorch by remember { mutableStateOf(prefs.getBoolean("quick_flashlight", true)) }
+            var quickPanel by remember { mutableStateOf(prefs.getBoolean("quick_quickpanel", false)) }
+            var quickSettings by remember { mutableStateOf(prefs.getBoolean("quick_settings", false)) }
+            var quickMedia by remember { mutableStateOf(prefs.getBoolean("quick_media", false)) }
             var leftSingle by remember { mutableStateOf(prefs.getString("leftSingleAction", "notifications") ?: "notifications") }
             var leftDouble by remember { mutableStateOf(prefs.getString("leftDoubleAction", "quick_settings") ?: "quick_settings") }
             var rightSingle by remember { mutableStateOf(prefs.getString("rightSingleAction", "notifications") ?: "notifications") }
@@ -84,6 +91,15 @@ class MainActivity : ComponentActivity() {
                         SettingSwitch("Haptic feedback",haptics) { haptics=it; save("haptics",it) }
                         
                         SettingSwitch("Flashlight shortcut",flashlight) { flashlight=it; save("flashlight",it) }
+                    } }
+                    item { Panel("Left edge icon shortcuts","Choose which icons appear under the brightness slider. The edge bar fits the selected icons automatically.") {
+                        SettingSwitch("Internet",quickInternet) { quickInternet=it; save("quick_internet",it) }
+                        SettingSwitch("Bluetooth",quickBluetooth) { quickBluetooth=it; save("quick_bluetooth",it) }
+                        SettingSwitch("Auto-rotate",quickRotation) { quickRotation=it; save("quick_rotation",it) }
+                        SettingSwitch("Flashlight",quickTorch) { quickTorch=it; save("quick_flashlight",it) }
+                        SettingSwitch("Open Quick Settings",quickPanel) { quickPanel=it; save("quick_quickpanel",it) }
+                        SettingSwitch("System Settings",quickSettings) { quickSettings=it; save("quick_settings",it) }
+                        SettingSwitch("Media play / pause",quickMedia) { quickMedia=it; save("quick_media",it) }
                     } }
                     item { Panel("Tap actions","Customize one tap and double tap independently for each edge") {
                         Text("LEFT EDGE",color=Color(0xFF78E7E8),fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
