@@ -252,7 +252,7 @@ class EdgeService : Service() {
         island=pill
         runCatching { wm.addView(pill,p);pill.postDelayed({runCatching{wm.removeView(pill)}},2300) }
     }
-    private fun closePanel() { runCatching { panel?.let(wm::removeView) };panel=null }
+    private fun closePanel() { handler.removeCallbacks(hidePanelTask); runCatching { panel?.let(wm::removeView) };panel=null }
     override fun onDestroy() {
         leftTapState.pending?.let(handler::removeCallbacks)
         rightTapState.pending?.let(handler::removeCallbacks)
