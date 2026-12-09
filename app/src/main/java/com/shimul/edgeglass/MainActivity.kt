@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
             var quickBluetooth by remember { mutableStateOf(prefs.getBoolean("quick_bluetooth", true)) }
             var quickRotation by remember { mutableStateOf(prefs.getBoolean("quick_rotation", true)) }
             var quickTorch by remember { mutableStateOf(prefs.getBoolean("quick_flashlight", true)) }
-            var quickPanel by remember { mutableStateOf(prefs.getBoolean("quick_quickpanel", false)) }
+            var quickOpenPanel by remember { mutableStateOf(prefs.getBoolean("quick_quickpanel", false)) }
             var quickSettings by remember { mutableStateOf(prefs.getBoolean("quick_settings", false)) }
             var quickMedia by remember { mutableStateOf(prefs.getBoolean("quick_media", false)) }
             var leftSingle by remember { mutableStateOf(prefs.getString("leftSingleAction", "notifications") ?: "notifications") }
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                         SettingSwitch("Bluetooth",quickBluetooth) { quickBluetooth=it; save("quick_bluetooth",it) }
                         SettingSwitch("Auto-rotate",quickRotation) { quickRotation=it; save("quick_rotation",it) }
                         SettingSwitch("Flashlight",quickTorch) { quickTorch=it; save("quick_flashlight",it) }
-                        SettingSwitch("Open Quick Settings",quickPanel) { quickPanel=it; save("quick_quickpanel",it) }
+                        SettingSwitch("Open Quick Settings",quickOpenPanel) { quickOpenPanel=it; save("quick_quickpanel",it) }
                         SettingSwitch("System Settings",quickSettings) { quickSettings=it; save("quick_settings",it) }
                         SettingSwitch("Media play / pause",quickMedia) { quickMedia=it; save("quick_media",it) }
                     } }
