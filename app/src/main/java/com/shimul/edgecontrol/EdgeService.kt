@@ -33,6 +33,8 @@ class EdgeService : Service() {
     }
     private fun installEdge(left:Boolean) {
         val side=if(left) "left" else "right"
+        val defaultMode=if(left) "Quick System Shortcuts" else "Volume & Brightness"
+        if(prefs.getString("${side}_mode",defaultMode)=="None") return
         val trigger=FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT); alpha=0.01f }
         trigger.setOnTouchListener { v,e ->
             when(e.actionMasked) {
@@ -69,7 +71,9 @@ class EdgeService : Service() {
     }
     private fun showWheel(side:String) {
         closeWheel()
-        val w=WheelView(this,side) { action -> execute(action) }
+        val defaultMode=if(side=="left") "Quick System Shortcuts" else "Volume & Brightness"
+        val mode=prefs.getString("${side}_mode",defaultMode) ?: defaultMode
+        val w=WheelView(this,side,mode) { action -> execute(action) }
         wheel=w
         val p=WindowManager.LayoutParams((300*resources.displayMetrics.density).toInt(),(300*resources.displayMetrics.density).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
@@ -104,9 +108,16 @@ class EdgeService : Service() {
     override fun onBind(intent:Intent?):IBinder?=null
 }
 
-private class WheelView(context:Context, private val side:String, private val onSelect:(String)->Unit):View(context) {
+private class WheelView(context:Context, private val side:String, mode:String, private val onSelect:(String)->Unit):View(context) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val items= if(side=="right") listOf("volume_up","volume_down","brightness_up","brightness_down","mute","media") else listOf("notifications","quick_settings","flashlight","wifi","bluetooth","power","recent","settings")
+    private val items=when(mode) {
+        "Volume & Brightness" -> listOf("volume_up","volume_down","brightness_up","brightness_down","mute","media")
+        "Notifications & Quick Settings" -> listOf("notifications","quick_settings","settings","recent")
+        "Media Controls" -> listOf("media","volume_up","volume_down","mute")
+        "Power & System" -> listOf("power","recent","settings","quick_settings")
+        "None" -> listOf("settings")
+        else -> listOf("notifications","quick_settings","flashlight","wifi","bluetooth","power","recent","settings")
+    }
     private val labels=mapOf("volume_up" to "VOL +","volume_down" to "VOL −","brightness_up" to "BRIGHT +","brightness_down" to "BRIGHT −","mute" to "MUTE","media" to "MEDIA","notifications" to "NOTIFY","quick_settings" to "QUICK","flashlight" to "TORCH","wifi" to "WI-FI","bluetooth" to "BT","power" to "POWER","recent" to "RECENTS","settings" to "SETTINGS")
     private var downX=0f
     private var downY=0f
