@@ -204,21 +204,6 @@ class EdgeService : Service() {
                 ?: showIsland("No flashlight found")
         }.onFailure { showIsland("Allow camera permission for flashlight") }
     }
-    private fun addSlider(root:LinearLayout,label:String,min:Int,max:Int,value:Int,onChange:(Int)->Unit) {
-        root.addView(TextView(this).apply { text=label;setTextColor(-1);textSize=13f })
-        root.addView(SeekBar(this).apply { this.max=max-min;progress=(value-min).coerceIn(0,this.max);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean) { if(user) onChange(p+min) }
-            override fun onStartTrackingTouch(s:SeekBar?) {}
-            override fun onStopTrackingTouch(s:SeekBar?) {}
-        }) })
-    }
-    private fun addAction(row:LinearLayout,label:String,action:()->Unit) {
-        row.addView(Button(this).apply { text=label;isAllCaps=false;setOnClickListener{action()} },LinearLayout.LayoutParams(0,(-2),1f))
-    }
-    private fun openBluetoothSettings() { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-    private fun openSystemPanel(action:String) {
-        runCatching { if(Build.VERSION.SDK_INT>=29) startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
     private fun sendMediaKey() {
         runCatching {
             val audio=getSystemService(AUDIO_SERVICE) as AudioManager
@@ -226,14 +211,6 @@ class EdgeService : Service() {
             audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
             showIsland("Media play / pause")
         }.onFailure { showIsland("Open your music app to control playback") }
-    }
-    private fun toggleTorch() {
-        if(!prefs.getBoolean("flashlight",true)) { showIsland("Flashlight shortcut is disabled");return }
-        runCatching {
-            val manager=getSystemService(CAMERA_SERVICE) as CameraManager
-            if(cameraId==null) cameraId=manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE)==true }
-            cameraId?.let { torchOn=!torchOn;manager.setTorchMode(it,torchOn);showIsland(if(torchOn) "Flashlight on" else "Flashlight off") } ?: showIsland("No flashlight found")
-        }.onFailure { showIsland("Allow camera permission for flashlight") }
     }
     private fun showIsland(message:String) {
         if(!prefs.getBoolean("dynamicIsland",true)) return
