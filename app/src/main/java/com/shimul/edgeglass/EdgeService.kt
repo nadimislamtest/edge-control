@@ -142,11 +142,10 @@ class EdgeService : Service() {
             }
         }
     }
-    private fun addIcon(root:LinearLayout, glyph:String, label:String, action:()->Unit) {
+    private fun addIcon(root:LinearLayout,key:String,label:String,action:()->Unit) {
         val d=resources.displayMetrics.density
-        val item=TextView(this).apply {
-            text=glyph; textSize=22f; gravity=Gravity.CENTER
-            setTextColor(0xFFF4F8FF.toInt()); contentDescription=label
+        val item=QuickIconView(this,key).apply {
+            contentDescription=label
             background=GradientDrawable().apply { setColor(0x334F75B8); cornerRadius=22*d }
             setOnClickListener { action(); schedulePanelHide() }
         }
@@ -192,8 +191,8 @@ class EdgeService : Service() {
                 EdgeShortcut("▤","Hotspot","hotspot") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
                 EdgeShortcut("N","NFC","nfc") { startActivity(Intent(Settings.ACTION_NFC_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             )
-            controls.forEach { (glyph,label,key,action) ->
-                if(prefs.getBoolean("quick_$key",key in listOf("internet","bluetooth","rotation","flashlight"))) addIcon(shortcuts,glyph,label,action)
+            controls.forEach { (_,label,key,action) ->
+                if(prefs.getBoolean("quick_$key",key in listOf("internet","bluetooth","rotation","flashlight","share"))) addIcon(shortcuts,key,label,action)
             }
             addGlassPanel(shortcuts,true,64)
         } else {
@@ -221,6 +220,41 @@ class EdgeService : Service() {
         runCatching { startActivity(Intent.createChooser(send,"Quick Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
+
+    private class QuickIconView(context:Context,private val key:String):View(context) {
+        private val d=resources.displayMetrics.density
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color=0xFFF4F8FF.toInt(); style=android.graphics.Paint.Style.STROKE
+            strokeWidth=2.2f*d; strokeCap=android.graphics.Paint.Cap.ROUND; strokeJoin=android.graphics.Paint.Join.ROUND
+        }
+        private fun line(c:android.graphics.Canvas,x1:Float,y1:Float,x2:Float,y2:Float) { c.drawLine(x1,y1,x2,y2,p) }
+        override fun onDraw(c:android.graphics.Canvas) {
+            super.onDraw(c)
+            c.save(); c.translate(width/2f,height/2f); c.scale(d,d)
+            val path=android.graphics.Path()
+            when(key) {
+                "internet" -> {
+                    c.drawArc(-11f,-9f,11f,13f,220f,100f,false,p); c.drawArc(-7f,-5f,7f,13f,220f,100f,false,p)
+                    c.drawCircle(0f,8f,1.8f,p.apply { style=android.graphics.Paint.Style.FILL }); p.style=android.graphics.Paint.Style.STROKE
+                }
+                "bluetooth" -> { line(c,0f,-12f,0f,12f); line(c,0f,-12f,8f,-5f); line(c,8f,-5f,-6f,7f); line(c,-6f,-7f,8f,5f); line(c,8f,5f,0f,12f) }
+                "rotation" -> { c.drawArc(-10f,-10f,10f,10f,205f,260f,false,p); line(c,7f,-10f,10f,-4f); line(c,7f,-10f,3f,-7f) }
+                "flashlight" -> { path.moveTo(-5f,-11f);path.lineTo(5f,-11f);path.lineTo(4f,-5f);path.lineTo(3f,11f);path.lineTo(-3f,11f);path.lineTo(-4f,-5f);path.close();c.drawPath(path,p);line(c,-4f,-5f,4f,-5f) }
+                "quickpanel","hotspot" -> { for(x in listOf(-6f,6f)) for(y in listOf(-6f,6f)) c.drawRoundRect(x-3,y-3,x+3,y+3,1.5f,1.5f,p) }
+                "settings" -> { c.drawCircle(0f,0f,5f,p); for(i in 0..7){val a=i*Math.PI/4;line(c,(Math.cos(a)*7).toFloat(),(Math.sin(a)*7).toFloat(),(Math.cos(a)*10).toFloat(),(Math.sin(a)*10).toFloat())} }
+                "media" -> { path.moveTo(-6f,-9f);path.lineTo(9f,0f);path.lineTo(-6f,9f);path.close();c.drawPath(path,p) }
+                "share" -> { line(c,-7f,0f,6f,-7f);line(c,-7f,0f,6f,7f);c.drawCircle(-8f,0f,3f,p);c.drawCircle(7f,-8f,3f,p);c.drawCircle(7f,8f,3f,p) }
+                "screenshot" -> { line(c,-10f,-5f,-10f,-10f);line(c,-10f,-10f,-5f,-10f);line(c,10f,-5f,10f,-10f);line(c,10f,-10f,5f,-10f);line(c,-10f,5f,-10f,10f);line(c,-10f,10f,-5f,10f);line(c,10f,5f,10f,10f);line(c,10f,10f,5f,10f) }
+                "airplane" -> { path.moveTo(0f,-12f);path.lineTo(3f,-2f);path.lineTo(11f,3f);path.lineTo(11f,6f);path.lineTo(3f,4f);path.lineTo(2f,10f);path.lineTo(5f,12f);path.lineTo(5f,14f);path.lineTo(0f,12f);path.lineTo(-5f,14f);path.lineTo(-5f,12f);path.lineTo(-2f,10f);path.lineTo(-3f,4f);path.lineTo(-11f,6f);path.lineTo(-11f,3f);path.lineTo(-3f,-2f);path.close();c.drawPath(path,p) }
+                "location" -> { path.moveTo(0f,12f);path.cubicTo(-3f,7f,-10f,0f,-10f,-5f);path.cubicTo(-10f,-18f,10f,-18f,10f,-5f);path.cubicTo(10f,0f,3f,7f,0f,12f);c.drawPath(path,p);c.drawCircle(0f,-6f,3f,p) }
+                "sound" -> { path.moveTo(-10f,-4f);path.lineTo(-5f,-4f);path.lineTo(2f,-10f);path.lineTo(2f,10f);path.lineTo(-5f,4f);path.lineTo(-10f,4f);path.close();c.drawPath(path,p);c.drawArc(-2f,-8f,12f,8f,-65f,130f,false,p) }
+                "battery" -> { c.drawRoundRect(-9f,-11f,9f,10f,2f,2f,p);line(c,-3f,-14f,3f,-14f);line(c,1f,-7f,-3f,1f);line(c,-3f,1f,2f,1f);line(c,2f,1f,-1f,7f) }
+                "nfc" -> { c.drawArc(-10f,-10f,10f,10f,-60f,120f,false,p);c.drawArc(-6f,-6f,6f,6f,-60f,120f,false,p);line(c,-1f,-8f,5f,8f) }
+                else -> { c.drawCircle(0f,0f,8f,p);line(c,-5f,0f,5f,0f) }
+            }
+            c.restore()
+        }
+    }
     private class VerticalLevel(
         context:Context, initial:Int, private val maxValue:Int, private val changed:(Int)->Unit
     ):View(context) {
