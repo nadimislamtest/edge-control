@@ -95,87 +95,117 @@ class EdgeService : Service() {
         runCatching { wm.addView(view,p);handles.add(view) }
     }
 
+    private val hidePanelTask=Runnable { closePanel() }
+    private fun schedulePanelHide() {
+        handler.removeCallbacks(hidePanelTask)
+        handler.postDelayed(hidePanelTask,2700L)
+    }
     private fun showSidePanel(isLeft:Boolean) {
         closePanel()
         val d=resources.displayMetrics.density
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding((16*d).toInt(),(14*d).toInt(),(16*d).toInt(),(14*d).toInt())
-            background=GradientDrawable().apply { setColor(0xF01A2235.toInt());cornerRadius=26*d;setStroke((1*d).toInt(),0x667F8CFF) }
-        }
-        fun heading(title:String,subtitle:String) {
-            root.addView(TextView(this).apply { text=title;textSize=15f;setTextColor(-1) })
-            root.addView(TextView(this).apply { text=subtitle;textSize=10f;setTextColor(0xFFB8C4D8.toInt()) })
-        }
-        fun actionRow(vararg actions:Pair<String,()->Unit>) {
-            val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-            actions.forEach { item ->
-                row.addView(Button(this).apply {
-                    text=item.first;isAllCaps=false;textSize=11f
-                    setOnClickListener { item.second() }
-                },LinearLayout.LayoutParams(0,(-2),1f))
+            gravity=Gravity.CENTER_HORIZONTAL
+            setPadding((7*d).toInt(),(12*d).toInt(),(7*d).toInt(),(12*d).toInt())
+            background=GradientDrawable().apply {
+                setColor(0xCC18243D.toInt()); cornerRadius=30*d
+                setStroke((1*d).toInt(),0x668FAEFF)
             }
-            root.addView(row)
+        }
+        fun icon(symbol:String, description:String, action:()->Unit) {
+            val item=TextView(this).apply {
+                text=symbol; textSize=23f; gravity=Gravity.CENTER
+                setTextColor(0xFFF3F7FF.toInt())
+                contentDescription=description
+                background=GradientDrawable().apply { setColor(0x334F75B8); cornerRadius=24*d }
+                setOnClickListener { action(); schedulePanelHide() }
+            }
+            root.addView(item,LinearLayout.LayoutParams((44*d).toInt(),(42*d).toInt()).apply {
+                topMargin=(3*d).toInt(); bottomMargin=(3*d).toInt()
+            })
+        }
+        fun addVerticalSlider(initial:Int,maxValue:Int,onValue:(Int)->Unit) {
+            val slider=VerticalLevel(this,initial,maxValue) { value -> onValue(value); schedulePanelHide() }
+            root.addView(slider,LinearLayout.LayoutParams((42*d).toInt(),(150*d).toInt()).apply {
+                topMargin=(5*d).toInt(); bottomMargin=(7*d).toInt()
+            })
         }
         if(isLeft) {
-            heading("QUICK SETTINGS","Left edge controls")
-            actionRow(
-                "Internet" to { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
-                "Bluetooth" to { openBluetoothSettings() }
-            )
-            actionRow(
-                "Auto-rotate" to { toggleRotation() },
-                "Flashlight" to { toggleTorch(); closePanel() }
-            )
-            actionRow(
-                "Quick panel" to { EdgeAccessibilityService.performQuickSettings(this); closePanel() },
-                "Settings" to { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; closePanel() }
-            )
-            root.addView(TextView(this).apply { text="Brightness";textSize=12f;setTextColor(-1) })
+            icon("☼","Brightness") {}
             val brightness=runCatching { Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128) }.getOrDefault(128)
-            root.addView(SeekBar(this).apply {
-                max=255;progress=brightness
-                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s:SeekBar?,value:Int,user:Boolean) {
-                        if(user) {
-                            if(Settings.System.canWrite(this@EdgeService)) Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,value)
-                            else showIsland("Allow brightness access in EdgeGlass")
-                        }
-                    }
-                    override fun onStartTrackingTouch(s:SeekBar?) {}
-                    override fun onStopTrackingTouch(s:SeekBar?) {}
-                })
+            addVerticalSlider(brightness,255) { value ->
+                if(Settings.System.canWrite(this)) Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,value)
+                else showIsland("Allow brightness access in EdgeGlass")
+            }
+            root.addView(View(this),LinearLayout.LayoutParams((30*d).toInt(),(1*d).toInt()).apply { topMargin=(4*d).toInt();bottomMargin=(4*d).toInt() }.also {
+                // subtle separator
             })
+            val controls=listOf(
+                Triple("◉","Internet") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+                Triple("ᛒ","Bluetooth") { openBluetoothSettings() },
+                Triple("↻","Auto-rotate") { toggleRotation() },
+                Triple("▣","Flashlight") { toggleTorch() },
+                Triple("⌘","Quick panel") { EdgeAccessibilityService.performQuickSettings(this) },
+                Triple("⚙","Settings") { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple("♫","Media play/pause") { sendMediaKey() }
+            )
+            controls.forEachIndexed { index, control ->
+                val key=listOf("internet","bluetooth","rotation","flashlight","quickpanel","settings","media")[index]
+                if(prefs.getBoolean("quick_$key", index<4)) icon(control.first,control.second) { control.third() }
+            }
         } else {
-            heading("VOLUME","Right edge control")
+            icon("◖","Media volume") {}
             val audio=getSystemService(AUDIO_SERVICE) as AudioManager
             val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-            val current=audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            root.addView(TextView(this).apply { text="Media volume: "+(current*100/max)+"%";textSize=12f;setTextColor(-1) })
-            root.addView(SeekBar(this).apply {
-                this.max=max;progress=current
-                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s:SeekBar?,value:Int,user:Boolean) { if(user) audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0) }
-                    override fun onStartTrackingTouch(s:SeekBar?) {}
-                    override fun onStopTrackingTouch(s:SeekBar?) {}
-                })
-            })
-            actionRow(
-                "Volume −" to { audio.setStreamVolume(AudioManager.STREAM_MUSIC,(audio.getStreamVolume(AudioManager.STREAM_MUSIC)-1).coerceAtLeast(0),0);showSidePanel(false) },
-                "Volume +" to { audio.setStreamVolume(AudioManager.STREAM_MUSIC,(audio.getStreamVolume(AudioManager.STREAM_MUSIC)+1).coerceAtMost(max),0);showSidePanel(false) }
-            )
+            addVerticalSlider(audio.getStreamVolume(AudioManager.STREAM_MUSIC),max) { value ->
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0)
+            }
         }
-        root.addView(Button(this).apply { text="Close";isAllCaps=false;setOnClickListener { closePanel() } })
-        val p=WindowManager.LayoutParams((if(isLeft) 248*d else 220*d).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        val p=WindowManager.LayoutParams((if(isLeft) 62*d else 62*d).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT)
         p.gravity=(if(isLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
-        p.x=(8*d).toInt()
+        p.x=(3*d).toInt()
         panel=root
-        runCatching { wm.addView(root,p) }.onFailure { panel=null }
+        runCatching { wm.addView(root,p); schedulePanelHide() }.onFailure { panel=null }
     }
 
+    private class VerticalLevel(
+        context:Context, initial:Int, private val maxValue:Int, private val changed:(Int)->Unit
+    ):View(context) {
+        private val density=resources.displayMetrics.density
+        private val track=android.graphics.Paint( android.graphics.Paint.ANTI_ALIAS_FLAG ).apply {
+            color=0x667D91B5; strokeWidth=7*density; strokeCap=android.graphics.Paint.Cap.ROUND
+        }
+        private val fill=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color=0xFF8CCBFF.toInt(); strokeWidth=7*density; strokeCap=android.graphics.Paint.Cap.ROUND
+        }
+        private val thumb=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color=0xFFF4FAFF.toInt() }
+        private var level=initial.coerceIn(0,maxValue)
+        private fun update(y:Float) {
+            val top=12*density; val bottom=height-12*density
+            val fraction=(1f-((y-top)/(bottom-top)).coerceIn(0f,1f))
+            val next=(fraction*maxValue).toInt().coerceIn(0,maxValue)
+            if(next!=level) { level=next; changed(level); invalidate() }
+        }
+        override fun onDraw(canvas:android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val x=width/2f; val top=12*density; val bottom=height-12*density
+            val y=bottom-(bottom-top)*(level.toFloat()/maxValue.coerceAtLeast(1))
+            canvas.drawLine(x,top,x,bottom,track)
+            canvas.drawLine(x,y,x,bottom,fill)
+            canvas.drawCircle(x,y,10*density,thumb)
+        }
+        override fun onTouchEvent(event:MotionEvent):Boolean {
+            when(event.action) {
+                MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE -> { parent?.requestDisallowInterceptTouchEvent(true);update(event.y);return true }
+                MotionEvent.ACTION_UP -> { update(event.y);performClick();return true }
+            }
+            return true
+        }
+        override fun performClick():Boolean { super.performClick(); return true }
+    }
     private fun toggleRotation() {
         if(!Settings.System.canWrite(this)) { showIsland("Allow system settings access for Auto-rotate");return }
         runCatching {
