@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF172440),Color(0xFF080D19),Color(0xFF17152C)))).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Icon(Icons.Default.Radar, null, tint=Color(0xFF9A8CFF), modifier=Modifier.size(34.dp))
+                        Icon(Icons.Default.Tune, null, tint=Color(0xFF9A8CFF), modifier=Modifier.size(34.dp))
                         Spacer(Modifier.width(12.dp))
                         Column { Text("EDGE CONTROL", color=Color(0xFFB9AEFF), fontSize=11.sp, letterSpacing=3.sp, fontWeight=FontWeight.Bold); Text("Your edges. Reimagined.", color=Color.White, fontSize=26.sp, fontWeight=FontWeight.Bold) }
                     }
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     CardBlock("ANDROID ACCESS", "Some system panels require Android accessibility permission.") {
-                        OutlinedButton(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.AccessibilityNew,null); Spacer(Modifier.width(8.dp)); Text("Enable accessibility service") }
+                        OutlinedButton(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Settings,null); Spacer(Modifier.width(8.dp)); Text("Enable accessibility service") }
                         OutlinedButton(onClick={startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:$packageName")))}, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Brightness6,null); Spacer(Modifier.width(8.dp)); Text("Allow brightness adjustment") }
                     }
                     CardBlock("ABOUT", "Edge Control • Fresh Android build") {
