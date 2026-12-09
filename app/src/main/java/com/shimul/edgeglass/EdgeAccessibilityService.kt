@@ -30,5 +30,10 @@ class EdgeAccessibilityService : AccessibilityService() {
                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
+        fun performScreenshot(context:Context) {
+            val service=instance
+            if(service!=null && android.os.Build.VERSION.SDK_INT>=28) service.performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            else Toast.makeText(context,"Screenshot needs Android 9+ and EdgeGlass accessibility access",Toast.LENGTH_SHORT).show()
+        }
     }
 }
