@@ -3,19 +3,16 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-
 android {
-    namespace = "com.shimul.edgeglass"
+    namespace = "com.shimul.edgecontrol"
     compileSdk = 36
-
     defaultConfig {
-        applicationId = "com.shimul.edgeglass"
+        applicationId = "com.shimul.edgecontrol"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 5
-        versionName = "3.2.0"
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
     }
-
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -23,7 +20,6 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
