@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import kotlin.math.abs
 
 class EdgeService : Service() {
+    private data class EdgeShortcut(val glyph:String,val label:String,val key:String,val action:()->Unit)
     private lateinit var wm:WindowManager
     private val handles=mutableListOf<View>()
     private val panels=mutableListOf<View>()
@@ -175,21 +176,21 @@ class EdgeService : Service() {
 
             val shortcuts=glassColumn()
             val controls=listOf(
-                Triple("◉","Internet","internet") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
-                Triple("ᛒ","Bluetooth","bluetooth") { openBluetoothSettings() },
-                Triple("↻","Auto-rotate","rotation") { toggleRotation() },
-                Triple("▣","Flashlight","flashlight") { toggleTorch() },
-                Triple("⌘","Quick Settings","quickpanel") { EdgeAccessibilityService.performQuickSettings(this) },
-                Triple("⚙","System Settings","settings") { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                Triple("♫","Media play/pause","media") { sendMediaKey() },
-                Triple("↗","Quick Share","share") { quickShare() },
-                Triple("▧","Screenshot","screenshot") { EdgeAccessibilityService.performScreenshot(this) },
-                Triple("✈","Airplane mode","airplane") { startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                Triple("⌖","Location","location") { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                Triple("◐","Sound","sound") { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                Triple("ϟ","Battery Saver","battery") { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                Triple("▤","Hotspot","hotspot") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
-                Triple("N","NFC","nfc") { startActivity(Intent(Settings.ACTION_NFC_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                EdgeShortcut("◉","Internet","internet") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+                EdgeShortcut("ᛒ","Bluetooth","bluetooth") { openBluetoothSettings() },
+                EdgeShortcut("↻","Auto-rotate","rotation") { toggleRotation() },
+                EdgeShortcut("▣","Flashlight","flashlight") { toggleTorch() },
+                EdgeShortcut("⌘","Quick Settings","quickpanel") { EdgeAccessibilityService.performQuickSettings(this) },
+                EdgeShortcut("⚙","System Settings","settings") { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                EdgeShortcut("♫","Media play/pause","media") { sendMediaKey() },
+                EdgeShortcut("↗","Quick Share","share") { quickShare() },
+                EdgeShortcut("▧","Screenshot","screenshot") { EdgeAccessibilityService.performScreenshot(this) },
+                EdgeShortcut("✈","Airplane mode","airplane") { startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                EdgeShortcut("⌖","Location","location") { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                EdgeShortcut("◐","Sound","sound") { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                EdgeShortcut("ϟ","Battery Saver","battery") { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                EdgeShortcut("▤","Hotspot","hotspot") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+                EdgeShortcut("N","NFC","nfc") { startActivity(Intent(Settings.ACTION_NFC_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             )
             controls.forEach { (glyph,label,key,action) ->
                 if(prefs.getBoolean("quick_$key",key in listOf("internet","bluetooth","rotation","flashlight"))) addIcon(shortcuts,glyph,label,action)
