@@ -16,7 +16,7 @@ import kotlin.math.abs
 class EdgeService : Service() {
     private lateinit var wm:WindowManager
     private val handles=mutableListOf<View>()
-    private var panel:View?=null
+    private val panels=mutableListOf<View>()
     private var island:TextView?=null
     private var torchOn=false
     private var cameraId:String?=null
@@ -59,11 +59,16 @@ class EdgeService : Service() {
         var downX=0f
         var downY=0f
         var holdTask:Runnable?=null
+        var longPressed=false
+        var moved=false
+        val tapState=if(isLeft) leftTapState else rightTapState
         view.setOnTouchListener { v,e ->
             when(e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX=e.rawX; downY=e.rawY
+                    downX=e.rawX; downY=e.rawY; longPressed=false; moved=false
                     holdTask=Runnable {
+                        longPressed=true
+                        tapState.pending?.let(handler::removeCallbacks); tapState.pending=null
                         if(prefs.getBoolean("haptics",true)) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         showSidePanel(isLeft)
                     }.also { handler.postDelayed(it,holdDelay) }
@@ -71,13 +76,28 @@ class EdgeService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if(abs(e.rawX-downX)>touchSlop || abs(e.rawY-downY)>touchSlop) {
-                        holdTask?.let(handler::removeCallbacks)
-                        holdTask=null
+                        moved=true; holdTask?.let(handler::removeCallbacks); holdTask=null
                     }
-                    // Swiping on the edge never changes volume or brightness.
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
+                    holdTask?.let(handler::removeCallbacks); holdTask=null
+                    if(!longPressed && !moved) {
+                        if(tapState.pending!=null) {
+                            tapState.pending?.let(handler::removeCallbacks); tapState.pending=null
+                            performEdgeAction(isLeft,prefs.getString(if(isLeft) "leftDoubleAction" else "rightDoubleAction","quick_settings") ?: "quick_settings")
+                        } else {
+                            val task=Runnable {
+                                tapState.pending=null
+                                performEdgeAction(isLeft,prefs.getString(if(isLeft) "leftSingleAction" else "rightSingleAction","notifications") ?: "notifications")
+                            }
+                            tapState.pending=task
+                            handler.postDelayed(task,260L)
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
                     holdTask?.let(handler::removeCallbacks); holdTask=null
                     true
                 }
@@ -100,75 +120,104 @@ class EdgeService : Service() {
         handler.removeCallbacks(hidePanelTask)
         handler.postDelayed(hidePanelTask,2700L)
     }
-    private fun showSidePanel(isLeft:Boolean) {
-        closePanel()
+    private fun addGlassPanel(view:View,isLeft:Boolean,offsetDp:Int=0) {
         val d=resources.displayMetrics.density
-        val root=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            gravity=Gravity.CENTER_HORIZONTAL
-            setPadding((7*d).toInt(),(12*d).toInt(),(7*d).toInt(),(12*d).toInt())
-            background=GradientDrawable().apply {
-                setColor(0xCC18243D.toInt()); cornerRadius=30*d
-                setStroke((1*d).toInt(),0x668FAEFF)
-            }
-        }
-        fun icon(symbol:String, description:String, action:()->Unit) {
-            val item=TextView(this).apply {
-                text=symbol; textSize=23f; gravity=Gravity.CENTER
-                setTextColor(0xFFF3F7FF.toInt())
-                contentDescription=description
-                background=GradientDrawable().apply { setColor(0x334F75B8); cornerRadius=24*d }
-                setOnClickListener { action(); schedulePanelHide() }
-            }
-            root.addView(item,LinearLayout.LayoutParams((44*d).toInt(),(42*d).toInt()).apply {
-                topMargin=(3*d).toInt(); bottomMargin=(3*d).toInt()
-            })
-        }
-        fun addVerticalSlider(initial:Int,maxValue:Int,onValue:(Int)->Unit) {
-            val slider=VerticalLevel(this,initial,maxValue) { value -> onValue(value); schedulePanelHide() }
-            root.addView(slider,LinearLayout.LayoutParams((42*d).toInt(),(150*d).toInt()).apply {
-                topMargin=(5*d).toInt(); bottomMargin=(7*d).toInt()
-            })
-        }
-        if(isLeft) {
-            icon("☼","Brightness") {}
-            val brightness=runCatching { Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128) }.getOrDefault(128)
-            addVerticalSlider(brightness,255) { value ->
-                if(Settings.System.canWrite(this)) Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,value)
-                else showIsland("Allow brightness access in EdgeGlass")
-            }
-            root.addView(View(this),LinearLayout.LayoutParams((30*d).toInt(),(1*d).toInt()).apply { topMargin=(4*d).toInt();bottomMargin=(4*d).toInt() }.also {
-                // subtle separator
-            })
-            val controls=listOf(
-                Triple("◉","Internet") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
-                Triple("ᛒ","Bluetooth") { openBluetoothSettings() },
-                Triple("↻","Auto-rotate") { toggleRotation() },
-                Triple("▣","Flashlight") { toggleTorch() },
-                Triple("⌘","Quick panel") { EdgeAccessibilityService.performQuickSettings(this) },
-                Triple("⚙","Settings") { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                Triple("♫","Media play/pause") { sendMediaKey() }
-            )
-            controls.forEachIndexed { index, control ->
-                val key=listOf("internet","bluetooth","rotation","flashlight","quickpanel","settings","media")[index]
-                if(prefs.getBoolean("quick_$key", index<4)) icon(control.first,control.second) { control.third() }
-            }
-        } else {
-            icon("◖","Media volume") {}
-            val audio=getSystemService(AUDIO_SERVICE) as AudioManager
-            val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-            addVerticalSlider(audio.getStreamVolume(AudioManager.STREAM_MUSIC),max) { value ->
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0)
-            }
-        }
-        val p=WindowManager.LayoutParams((if(isLeft) 62*d else 62*d).toInt(),
-            WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        val p=WindowManager.LayoutParams((58*d).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT)
         p.gravity=(if(isLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
-        p.x=(3*d).toInt()
-        panel=root
-        runCatching { wm.addView(root,p); schedulePanelHide() }.onFailure { panel=null }
+        p.x=(offsetDp*d).toInt()
+        runCatching { wm.addView(view,p);panels.add(view) }
+    }
+    private fun glassColumn():LinearLayout {
+        val d=resources.displayMetrics.density
+        return LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER
+            setPadding((6*d).toInt(),(10*d).toInt(),(6*d).toInt(),(10*d).toInt())
+            background=GradientDrawable().apply {
+                setColor(0xD916223A.toInt()); cornerRadius=28*d
+                setStroke((1*d).toInt(),0x668FAEFF)
+            }
+        }
+    }
+    private fun addIcon(root:LinearLayout, glyph:String, label:String, action:()->Unit) {
+        val d=resources.displayMetrics.density
+        val item=TextView(this).apply {
+            text=glyph; textSize=22f; gravity=Gravity.CENTER
+            setTextColor(0xFFF4F8FF.toInt()); contentDescription=label
+            background=GradientDrawable().apply { setColor(0x334F75B8); cornerRadius=22*d }
+            setOnClickListener { action(); schedulePanelHide() }
+        }
+        root.addView(item,LinearLayout.LayoutParams((44*d).toInt(),(42*d).toInt()).apply {
+            topMargin=(3*d).toInt(); bottomMargin=(3*d).toInt()
+        })
+    }
+    private fun addVerticalSlider(root:LinearLayout,initial:Int,maxValue:Int,onValue:(Int)->Unit) {
+        val d=resources.displayMetrics.density
+        val slider=VerticalLevel(this,initial,maxValue) { value -> onValue(value); schedulePanelHide() }
+        root.addView(slider,LinearLayout.LayoutParams((42*d).toInt(),(156*d).toInt()).apply {
+            topMargin=(5*d).toInt(); bottomMargin=(7*d).toInt()
+        })
+    }
+    private fun showSidePanel(isLeft:Boolean) {
+        closePanel()
+        if(isLeft) {
+            // Separate edge strips: brightness first, configurable quick controls beside it.
+            val brightnessPanel=glassColumn()
+            addIcon(brightnessPanel,"☀","Brightness") {}
+            val brightness=runCatching { Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128) }.getOrDefault(128)
+            addVerticalSlider(brightnessPanel,brightness,255) { value ->
+                if(Settings.System.canWrite(this)) Settings.System.putInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,value)
+                else showIsland("Allow modify system settings for brightness")
+            }
+            addGlassPanel(brightnessPanel,true,2)
+
+            val shortcuts=glassColumn()
+            val controls=listOf(
+                Triple("◉","Internet","internet") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+                Triple("ᛒ","Bluetooth","bluetooth") { openBluetoothSettings() },
+                Triple("↻","Auto-rotate","rotation") { toggleRotation() },
+                Triple("▣","Flashlight","flashlight") { toggleTorch() },
+                Triple("⌘","Quick Settings","quickpanel") { EdgeAccessibilityService.performQuickSettings(this) },
+                Triple("⚙","System Settings","settings") { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple("♫","Media play/pause","media") { sendMediaKey() },
+                Triple("↗","Quick Share","share") { quickShare() },
+                Triple("▧","Screenshot","screenshot") { EdgeAccessibilityService.performScreenshot(this) },
+                Triple("✈","Airplane mode","airplane") { startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple("⌖","Location","location") { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple("◐","Sound","sound") { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple("ϟ","Battery Saver","battery") { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple("▤","Hotspot","hotspot") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+                Triple("N","NFC","nfc") { startActivity(Intent(Settings.ACTION_NFC_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            )
+            controls.forEach { (glyph,label,key,action) ->
+                if(prefs.getBoolean("quick_$key",key in listOf("internet","bluetooth","rotation","flashlight"))) addIcon(shortcuts,glyph,label,action)
+            }
+            addGlassPanel(shortcuts,true,64)
+        } else {
+            val volumePanel=glassColumn()
+            addIcon(volumePanel,"◖","Media volume") {}
+            val audio=getSystemService(AUDIO_SERVICE) as AudioManager
+            val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            addVerticalSlider(volumePanel,audio.getStreamVolume(AudioManager.STREAM_MUSIC),max) { value ->
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0)
+            }
+            addGlassPanel(volumePanel,false,2)
+        }
+        schedulePanelHide()
+    }
+    private fun performEdgeAction(isLeft:Boolean,action:String) {
+        when(action) {
+            "notifications" -> EdgeAccessibilityService.performNotifications(this)
+            "quick_settings" -> EdgeAccessibilityService.performQuickSettings(this)
+            "control_center" -> showSidePanel(isLeft)
+            else -> Unit
+        }
+    }
+    private fun quickShare() {
+        val send=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"Shared from EdgeGlass")
+        runCatching { startActivity(Intent.createChooser(send,"Quick Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     private class VerticalLevel(
@@ -252,7 +301,7 @@ class EdgeService : Service() {
         island=pill
         runCatching { wm.addView(pill,p);pill.postDelayed({runCatching{wm.removeView(pill)}},2300) }
     }
-    private fun closePanel() { handler.removeCallbacks(hidePanelTask); runCatching { panel?.let(wm::removeView) };panel=null }
+    private fun closePanel() { handler.removeCallbacks(hidePanelTask); panels.toList().forEach { runCatching { wm.removeView(it) } }; panels.clear() }
     override fun onDestroy() {
         leftTapState.pending?.let(handler::removeCallbacks)
         rightTapState.pending?.let(handler::removeCallbacks)
