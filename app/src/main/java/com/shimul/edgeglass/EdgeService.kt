@@ -123,9 +123,9 @@ class EdgeService : Service() {
         handler.removeCallbacks(hidePanelTask)
         handler.postDelayed(hidePanelTask,2700L)
     }
-    private fun addGlassPanel(view:View,isLeft:Boolean,offsetDp:Int=0) {
+    private fun addGlassPanel(view:View,isLeft:Boolean,offsetDp:Int=0,widthDp:Int=58) {
         val d=resources.displayMetrics.density
-        val p=WindowManager.LayoutParams((58*d).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
+        val p=WindowManager.LayoutParams((widthDp*d).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT)
@@ -140,7 +140,7 @@ class EdgeService : Service() {
         val d=resources.displayMetrics.density
         return LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER
-            setPadding((6*d).toInt(),(10*d).toInt(),(6*d).toInt(),(10*d).toInt())
+            setPadding((5*d).toInt(),(10*d).toInt(),(5*d).toInt(),(10*d).toInt())
             background=GradientDrawable().apply {
                 setColor(0xD916223A.toInt()); cornerRadius=28*d
                 setStroke((1*d).toInt(),0x668FAEFF)
@@ -149,17 +149,29 @@ class EdgeService : Service() {
     }
     private fun addIcon(root:LinearLayout,key:String,label:String,action:()->Unit) {
         val d=resources.displayMetrics.density
-        val item=ImageView(this).apply {
-            setImageResource(systemIcon(key))
-            setColorFilter(0xFFF4F8FF.toInt())
-            scaleType=ImageView.ScaleType.CENTER_INSIDE
-            setPadding((10*d).toInt(),(9*d).toInt(),(10*d).toInt(),(9*d).toInt())
+        val item=FrameLayout(this).apply {
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xCC397FC0.toInt(),0xAA173B70.toInt(),0xCC102744.toInt())).apply {
+                shape=GradientDrawable.OVAL
+                setStroke((1.2f*d).toInt(),0xAA82C9FF.toInt())
+            }
+            elevation=5*d
             contentDescription=label
-            background=GradientDrawable().apply { setColor(0x334F75B8); cornerRadius=22*d }
+            isClickable=true
+            isFocusable=true
             setOnClickListener { action(); schedulePanelHide() }
         }
-        root.addView(item,LinearLayout.LayoutParams((44*d).toInt(),(42*d).toInt()).apply {
-            topMargin=(3*d).toInt(); bottomMargin=(3*d).toInt()
+        val glyph=ImageView(this).apply {
+            setImageResource(systemIcon(key))
+            setColorFilter(0xFFF4F8FF.toInt())
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            contentDescription=label
+        }
+        item.addView(glyph,FrameLayout.LayoutParams((25*d).toInt(),(25*d).toInt(),Gravity.CENTER))
+        root.addView(item,LinearLayout.LayoutParams((46*d).toInt(),(46*d).toInt()).apply {
+            gravity=Gravity.CENTER
+            topMargin=(4*d).toInt(); bottomMargin=(4*d).toInt()
+            marginStart=(3*d).toInt(); marginEnd=(3*d).toInt()
         })
     }
     private fun addVerticalSlider(root:LinearLayout,initial:Int,maxValue:Int,onValue:(Int)->Unit) {
@@ -199,11 +211,23 @@ class EdgeService : Service() {
                 EdgeShortcut("ϟ","Battery Saver","battery") { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                 EdgeShortcut("▤","Hotspot","hotspot") { openSystemPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
                 EdgeShortcut("N","NFC","nfc") { startActivity(Intent(Settings.ACTION_NFC_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            )
-            controls.forEach { (_,label,key,action) ->
-                if(prefs.getBoolean("quick_$key",key in listOf("internet","bluetooth","rotation","flashlight","share"))) addIcon(shortcuts,key,label,action)
+            ).filter { (_,_,key,_) ->
+                prefs.getBoolean("quick_$key",key in listOf("internet","bluetooth","rotation","flashlight","share"))
             }
-            addGlassPanel(shortcuts,true,64)
+            if(controls.size<=4) {
+                controls.forEach { (_,label,key,action) -> addIcon(shortcuts,key,label,action) }
+            } else {
+                controls.chunked(2).forEach { pair ->
+                    val line=LinearLayout(this).apply {
+                        orientation=LinearLayout.HORIZONTAL
+                        gravity=Gravity.CENTER
+                    }
+                    pair.forEach { (_,label,key,action) -> addIcon(line,key,label,action) }
+                    shortcuts.addView(line,LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT))
+                }
+            }
+            addGlassPanel(shortcuts,true,64,if(controls.size<=4) 58 else 112)
         } else {
             val volumePanel=glassColumn()
             addIcon(volumePanel,"volume","Media volume") {}
@@ -255,11 +279,12 @@ class EdgeService : Service() {
     ):View(context) {
         private val density=resources.displayMetrics.density
         private val track=android.graphics.Paint( android.graphics.Paint.ANTI_ALIAS_FLAG ).apply {
-            color=0x667D91B5; strokeWidth=7*density; strokeCap=android.graphics.Paint.Cap.ROUND
+            color=0x668FCBFF; strokeWidth=11*density; strokeCap=android.graphics.Paint.Cap.ROUND
         }
         private val fill=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color=0xFF8CCBFF.toInt(); strokeWidth=7*density; strokeCap=android.graphics.Paint.Cap.ROUND
+            color=0xFF69BFFF.toInt(); strokeWidth=11*density; strokeCap=android.graphics.Paint.Cap.ROUND
         }
+        private val thumbGlow=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color=0x667BCBFF }
         private val thumb=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color=0xFFF4FAFF.toInt() }
         private var level=initial.coerceIn(0,maxValue)
         private fun update(y:Float) {
@@ -274,7 +299,8 @@ class EdgeService : Service() {
             val y=bottom-(bottom-top)*(level.toFloat()/maxValue.coerceAtLeast(1))
             canvas.drawLine(x,top,x,bottom,track)
             canvas.drawLine(x,y,x,bottom,fill)
-            canvas.drawCircle(x,y,10*density,thumb)
+            canvas.drawCircle(x,y,13*density,thumbGlow)
+            canvas.drawCircle(x,y,8*density,thumb)
         }
         override fun onTouchEvent(event:MotionEvent):Boolean {
             when(event.action) {
