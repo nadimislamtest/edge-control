@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
             var edge by remember { mutableFloatStateOf(prefs.getInt("edge", 22).toFloat()) }
             var opacity by remember { mutableFloatStateOf(prefs.getInt("alpha", 84).toFloat()) }
             var length by remember { mutableFloatStateOf(prefs.getInt("length", 32).toFloat()) }
+            var position by remember { mutableFloatStateOf(prefs.getInt("position", 50).toFloat()) }
             var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
             var leftBrightness by remember { mutableStateOf(prefs.getBoolean("leftBrightness", true)) }
             var rightVolume by remember { mutableStateOf(prefs.getBoolean("rightVolume", true)) }
@@ -144,10 +145,13 @@ class MainActivity : ComponentActivity() {
                         Slider(edge,{edge=it;save("edge",it.toInt())},valueRange=8f..48f)
                         Text("Edge length  •  ${length.toInt()}% of screen",color=Color.White)
                         Slider(length,{length=it;save("length",it.toInt())},valueRange=10f..100f,steps=8)
+                        Text("Vertical position  •  ${position.toInt()}% from top",color=Color.White)
+                        Slider(position,{position=it;save("position",it.toInt())},valueRange=0f..100f,steps=19)
+                        Text("Both left and right edges stay aligned at the same height.",color=Color(0xFFB8C4D8),fontSize=11.sp)
                         Text("Transparency  •  ${(100-opacity).toInt()}% transparent",color=Color.White)
                         Slider(opacity,{opacity=it;save("alpha",it.toInt())},valueRange=0f..100f,steps=9)
                         Text("0% opacity = fully transparent but still touch-sensitive",color=Color(0xFFB8C4D8),fontSize=11.sp)
-                        OutlinedButton(onClick={ if(enabled) { stopService(Intent(this@MainActivity,EdgeService::class.java)); ContextCompatStart.start(this@MainActivity) } },modifier=Modifier.fillMaxWidth(),enabled=enabled) { Text("Apply edge size & transparency") }
+                        OutlinedButton(onClick={ if(enabled) { stopService(Intent(this@MainActivity,EdgeService::class.java)); ContextCompatStart.start(this@MainActivity) } },modifier=Modifier.fillMaxWidth(),enabled=enabled) { Text("Apply edge size, position & transparency") }
                     } }
                     item { Section("PERMISSIONS") }
                     item { Panel("Required access","Android asks you to approve these permissions") {
