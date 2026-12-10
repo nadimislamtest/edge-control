@@ -112,7 +112,9 @@ class EdgeService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT)
-        p.gravity=gravity
+        p.gravity=(if(isLeft) Gravity.START else Gravity.END) or Gravity.TOP
+        val position=prefs.getInt("position",50).coerceIn(0,100)
+        p.y=((screenHeight-height).coerceAtLeast(0)*position/100)
         runCatching { wm.addView(view,p);handles.add(view) }
     }
 
@@ -127,7 +129,10 @@ class EdgeService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT)
-        p.gravity=(if(isLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
+        p.gravity=(if(isLeft) Gravity.START else Gravity.END) or Gravity.TOP
+        val screenHeight=resources.displayMetrics.heightPixels
+        val position=prefs.getInt("position",50).coerceIn(0,100)
+        p.y=(screenHeight*position/100 - (100*d).toInt()).coerceIn(0,(screenHeight-(200*d).toInt()).coerceAtLeast(0))
         p.x=(offsetDp*d).toInt()
         runCatching { wm.addView(view,p);panels.add(view) }
     }
@@ -144,7 +149,11 @@ class EdgeService : Service() {
     }
     private fun addIcon(root:LinearLayout,key:String,label:String,action:()->Unit) {
         val d=resources.displayMetrics.density
-        val item=QuickIconView(this,key).apply {
+        val item=ImageView(this).apply {
+            setImageResource(systemIcon(key))
+            setColorFilter(0xFFF4F8FF.toInt())
+            scaleType=ImageView.ScaleType.CENTER_INSIDE
+            setPadding((10*d).toInt(),(9*d).toInt(),(10*d).toInt(),(9*d).toInt())
             contentDescription=label
             background=GradientDrawable().apply { setColor(0x334F75B8); cornerRadius=22*d }
             setOnClickListener { action(); schedulePanelHide() }
@@ -221,41 +230,25 @@ class EdgeService : Service() {
     }
 
 
-    private class QuickIconView(context:Context,private val key:String):View(context) {
-        private val d=resources.displayMetrics.density
-        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color=0xFFF4F8FF.toInt(); style=android.graphics.Paint.Style.STROKE
-            strokeWidth=2.2f*d; strokeCap=android.graphics.Paint.Cap.ROUND; strokeJoin=android.graphics.Paint.Join.ROUND
-        }
-        private fun line(c:android.graphics.Canvas,x1:Float,y1:Float,x2:Float,y2:Float) { c.drawLine(x1,y1,x2,y2,p) }
-        override fun onDraw(c:android.graphics.Canvas) {
-            super.onDraw(c)
-            c.save(); c.translate(width/2f,height/2f); c.scale(d,d)
-            val path=android.graphics.Path()
-            when(key) {
-                "brightness" -> { c.drawCircle(0f,0f,5f,p); for(i in 0..7){val a=i*Math.PI/4;line(c,(Math.cos(a)*8).toFloat(),(Math.sin(a)*8).toFloat(),(Math.cos(a)*11).toFloat(),(Math.sin(a)*11).toFloat())} }
-                "volume" -> { path.moveTo(-10f,-4f);path.lineTo(-5f,-4f);path.lineTo(2f,-10f);path.lineTo(2f,10f);path.lineTo(-5f,4f);path.lineTo(-10f,4f);path.close();c.drawPath(path,p);c.drawArc(-2f,-8f,12f,8f,-65f,130f,false,p) }
-                "internet" -> {
-                    c.drawArc(-11f,-9f,11f,13f,220f,100f,false,p); c.drawArc(-7f,-5f,7f,13f,220f,100f,false,p)
-                    c.drawCircle(0f,8f,1.8f,p.apply { style=android.graphics.Paint.Style.FILL }); p.style=android.graphics.Paint.Style.STROKE
-                }
-                "bluetooth" -> { line(c,0f,-12f,0f,12f); line(c,0f,-12f,8f,-5f); line(c,8f,-5f,-6f,7f); line(c,-6f,-7f,8f,5f); line(c,8f,5f,0f,12f) }
-                "rotation" -> { c.drawArc(-10f,-10f,10f,10f,205f,260f,false,p); line(c,7f,-10f,10f,-4f); line(c,7f,-10f,3f,-7f) }
-                "flashlight" -> { path.moveTo(-5f,-11f);path.lineTo(5f,-11f);path.lineTo(4f,-5f);path.lineTo(3f,11f);path.lineTo(-3f,11f);path.lineTo(-4f,-5f);path.close();c.drawPath(path,p);line(c,-4f,-5f,4f,-5f) }
-                "quickpanel","hotspot" -> { for(x in listOf(-6f,6f)) for(y in listOf(-6f,6f)) c.drawRoundRect(x-3,y-3,x+3,y+3,1.5f,1.5f,p) }
-                "settings" -> { c.drawCircle(0f,0f,5f,p); for(i in 0..7){val a=i*Math.PI/4;line(c,(Math.cos(a)*7).toFloat(),(Math.sin(a)*7).toFloat(),(Math.cos(a)*10).toFloat(),(Math.sin(a)*10).toFloat())} }
-                "media" -> { path.moveTo(-6f,-9f);path.lineTo(9f,0f);path.lineTo(-6f,9f);path.close();c.drawPath(path,p) }
-                "share" -> { line(c,-7f,0f,6f,-7f);line(c,-7f,0f,6f,7f);c.drawCircle(-8f,0f,3f,p);c.drawCircle(7f,-8f,3f,p);c.drawCircle(7f,8f,3f,p) }
-                "screenshot" -> { line(c,-10f,-5f,-10f,-10f);line(c,-10f,-10f,-5f,-10f);line(c,10f,-5f,10f,-10f);line(c,10f,-10f,5f,-10f);line(c,-10f,5f,-10f,10f);line(c,-10f,10f,-5f,10f);line(c,10f,5f,10f,10f);line(c,10f,10f,5f,10f) }
-                "airplane" -> { path.moveTo(0f,-12f);path.lineTo(3f,-2f);path.lineTo(11f,3f);path.lineTo(11f,6f);path.lineTo(3f,4f);path.lineTo(2f,10f);path.lineTo(5f,12f);path.lineTo(5f,14f);path.lineTo(0f,12f);path.lineTo(-5f,14f);path.lineTo(-5f,12f);path.lineTo(-2f,10f);path.lineTo(-3f,4f);path.lineTo(-11f,6f);path.lineTo(-11f,3f);path.lineTo(-3f,-2f);path.close();c.drawPath(path,p) }
-                "location" -> { path.moveTo(0f,12f);path.cubicTo(-3f,7f,-10f,0f,-10f,-5f);path.cubicTo(-10f,-18f,10f,-18f,10f,-5f);path.cubicTo(10f,0f,3f,7f,0f,12f);c.drawPath(path,p);c.drawCircle(0f,-6f,3f,p) }
-                "sound" -> { path.moveTo(-10f,-4f);path.lineTo(-5f,-4f);path.lineTo(2f,-10f);path.lineTo(2f,10f);path.lineTo(-5f,4f);path.lineTo(-10f,4f);path.close();c.drawPath(path,p);c.drawArc(-2f,-8f,12f,8f,-65f,130f,false,p) }
-                "battery" -> { c.drawRoundRect(-9f,-11f,9f,10f,2f,2f,p);line(c,-3f,-14f,3f,-14f);line(c,1f,-7f,-3f,1f);line(c,-3f,1f,2f,1f);line(c,2f,1f,-1f,7f) }
-                "nfc" -> { c.drawArc(-10f,-10f,10f,10f,-60f,120f,false,p);c.drawArc(-6f,-6f,6f,6f,-60f,120f,false,p);line(c,-1f,-8f,5f,8f) }
-                else -> { c.drawCircle(0f,0f,8f,p);line(c,-5f,0f,5f,0f) }
-            }
-            c.restore()
-        }
+    private fun systemIcon(key:String):Int = when(key) {
+        "brightness" -> android.R.drawable.ic_menu_day
+        "volume" -> android.R.drawable.ic_lock_silent_mode_off
+        "internet" -> android.R.drawable.ic_menu_view
+        "bluetooth" -> android.R.drawable.ic_menu_manage
+        "rotation" -> android.R.drawable.ic_menu_rotate
+        "flashlight" -> android.R.drawable.ic_menu_camera
+        "quickpanel" -> android.R.drawable.ic_menu_sort_by_size
+        "hotspot" -> android.R.drawable.ic_menu_share
+        "settings" -> android.R.drawable.ic_menu_preferences
+        "media" -> android.R.drawable.ic_media_play
+        "share" -> android.R.drawable.ic_menu_share
+        "screenshot" -> android.R.drawable.ic_menu_camera
+        "airplane" -> android.R.drawable.ic_lock_power_off
+        "location" -> android.R.drawable.ic_menu_mylocation
+        "sound" -> android.R.drawable.ic_lock_silent_mode
+        "battery" -> android.R.drawable.ic_lock_idle_low_battery
+        "nfc" -> android.R.drawable.ic_menu_info_details
+        else -> android.R.drawable.ic_menu_help
     }
     private class VerticalLevel(
         context:Context, initial:Int, private val maxValue:Int, private val changed:(Int)->Unit
